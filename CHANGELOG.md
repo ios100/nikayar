@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 — 2026-11-29
+
+- Installer accepts a custom destination on any drive, including paths with spaces and Unicode.
+- Portable launch uses the current user’s data directory when storage beside the executable is unavailable.
+- Build, packaging, test scripts and public guides use configurable locations without machine-specific paths.
+- Added custom-location installation and portable data-location regression coverage.
+
 ## 1.0.0 — 2026-11-29
 
 - Introduced the Rust/Tauri Windows desktop application and transactional SQLite workspace.

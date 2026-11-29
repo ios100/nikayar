@@ -24,45 +24,45 @@ Persian and English are first-class interfaces. Switching language changes readi
 
 ## Highlights
 
-| Area | Included |
-| --- | --- |
-| Projects | Cards/list views, progress bars, custom icon and color, pinning, ordering, active/pending/finished/archive states |
-| Tasks | Independent copies across multiple projects, type, priority, notes, tags, subtasks and bulk actions |
-| Planning | Global overdue/today/next-seven-days/later/undated lists; calendar entries for tasks, appointments, events and occasions |
-| Calendars | Persian/Jalali by default in Persian; Gregorian by default in English; selectable first day of week |
-| Reminders | Windows notifications, three embedded sounds, multiple advance offsets, repeat count/interval and per-entry overrides |
-| Recurrence | Daily, weekly, monthly and yearly; configurable interval; the next occurrence is created when you complete a task |
-| Reuse | Save a project's task list as a template and start an independent project from it |
-| Data | SQLite transactions, revision checks, 100 saved recovery revisions, daily JSON backup, JSON import/export and recycle bin |
-| Export | Outstanding project work as Markdown checklists; all tasks as CSV |
-| Interface | Persian RTL / English LTR, dark/light/system theme, embedded selectable fonts, country and time-zone settings |
-| Focus | 25-minute focus timer, keyboard search, undo, completion and focus statistics |
-| Sync | Account registration/sign-in, hashed passwords, revocable sessions, optimistic revisions and explicit conflict resolution |
+| Area       | Included                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Projects   | Cards/list views, progress bars, custom icon and color, pinning, ordering, active/pending/finished/archive states         |
+| Tasks      | Independent copies across multiple projects, type, priority, notes, tags, subtasks and bulk actions                       |
+| Planning   | Global overdue/today/next-seven-days/later/undated lists; calendar entries for tasks, appointments, events and occasions  |
+| Calendars  | Persian/Jalali by default in Persian; Gregorian by default in English; selectable first day of week                       |
+| Reminders  | Windows notifications, three embedded sounds, multiple advance offsets, repeat count/interval and per-entry overrides     |
+| Recurrence | Daily, weekly, monthly and yearly; configurable interval; the next occurrence is created when you complete a task         |
+| Reuse      | Save a project's task list as a template and start an independent project from it                                         |
+| Data       | SQLite transactions, revision checks, 100 saved recovery revisions, daily JSON backup, JSON import/export and recycle bin |
+| Export     | Outstanding project work as Markdown checklists; all tasks as CSV                                                         |
+| Interface  | Persian RTL / English LTR, dark/light/system theme, embedded selectable fonts, country and time-zone settings             |
+| Focus      | 25-minute focus timer, keyboard search, undo, completion and focus statistics                                             |
+| Sync       | Account registration/sign-in, hashed passwords, revocable sessions, optimistic revisions and explicit conflict resolution |
 
 ## Download and run
 
 Windows x64 installation and portable packages are published under **Releases**.
 
-1. Download the installer or portable ZIP and extract it on drive **D**.
-2. Installer: run `Install-Nikayar.cmd` and choose a destination on D. Portable: run `Nikayar.exe` inside the extracted folder.
+1. Download the installer or portable ZIP and extract it into a folder of your choice.
+2. Installer: run `Install-Nikayar.cmd` and choose your installation folder on any drive. Portable: run `Nikayar.exe` inside the extracted folder; installation is not required.
 3. The WebView2 runtime is included. Node.js, Rust, Visual Studio and internet access are not needed to run the desktop application.
-4. Your workspace is stored in `data/` beside the executable. Keep this folder when upgrading or moving the portable edition.
+4. Your workspace is normally stored in `data/` beside the executable. If that location is not writable, the application uses `%LOCALAPPDATA%/Nikayar/data`. Settings → Data shows the active folder. Preserve your data folder when upgrading or moving the application.
 
-The provided Windows installer deliberately keeps application files on D and creates no Desktop or Start-menu shortcut. It registers the uninstaller with Windows; the portable edition needs no installation. Windows notification sender identity is registered for the current user when the application runs.
+The Windows installer accepts a folder on any drive and defaults to the current user’s application directory. It creates no Desktop or Start-menu shortcut and registers the uninstaller with Windows; the portable edition needs no installation. Windows notification sender identity is registered for the current user when the application runs.
 
 **Notifications:** keep Nikayar open or running in the system tray. Closing the window keeps reminders active by default; use the tray's **Quit** command to exit completely. A date without a specific time uses **09:00 in the selected time zone**. Windows notification and sound settings still apply.
 
 ## Screenshots
 
-| English workspace | Persian calendar |
-| --- | --- |
-| ![English cards](docs/assets/english-dark.png) | ![Jalali calendar](docs/assets/persian-calendar.png) |
-| Light theme and settings | Unified task list |
-| ![Light settings](docs/assets/light-settings.png) | ![Global due list](docs/assets/all-tasks.png) |
+| English workspace                                 | Persian calendar                                     |
+| ------------------------------------------------- | ---------------------------------------------------- |
+| ![English cards](docs/assets/english-dark.png)    | ![Jalali calendar](docs/assets/persian-calendar.png) |
+| Light theme and settings                          | Unified task list                                    |
+| ![Light settings](docs/assets/light-settings.png) | ![Global due list](docs/assets/all-tasks.png)        |
 
 ## Quick start for development
 
-Use a current stable Rust MSVC toolchain, Microsoft C++ Build Tools/Windows SDK, and Node.js **26 or newer**. The bundled local toolchain for this delivery is under `D:\nikayar\tools`. See the [complete build guide](docs/BUILD.md) for isolated caches, environment variables, packaging and prerequisites.
+Use a current stable Rust MSVC toolchain, Microsoft C++ Build Tools/Windows SDK, and Node.js **26 or newer**. See the [complete build guide](docs/BUILD.md) for isolated caches, environment variables, packaging and prerequisites.
 
 ```powershell
 npm ci
@@ -110,7 +110,7 @@ src-tauri/             Rust backend, Tauri configuration, icons and capabilities
 sync-server/           Optional account/sync service and API tests
 tests/                 Browser and native integration scenarios
 assets/                Embedded reminder sounds
-scripts/               D-drive environment, build and installer sources
+scripts/               Configurable build environment, packaging and installer sources
 docs/                  User, architecture, build, sync and test documentation
 .github/               Issue forms, pull-request template and CI
 ```
@@ -131,7 +131,7 @@ For a bug report, include your application version, Windows version, language, t
 
 می‌توانید یک کار را هم‌زمان در چند پروژه به‌صورت مستقل بسازید، برای آن زیرکار تعریف کنید، کار تکرارشونده داشته باشید و همهٔ موعدها را یک‌جا ببینید. در تقویم هم کار، رویداد، مناسبت و قرار ثبت می‌شود. زمان یادآوری را برحسب روز، ساعت یا دقیقه قبل انتخاب کنید و تعداد و فاصلهٔ تکرار را تنظیم کنید.
 
-تمام داده‌ها در پوشهٔ `data` کنار فایل اجرایی ذخیره می‌شوند. نسخهٔ پرتابل همراه با موتور نمایش ارائه می‌شود و به نصب پیش‌نیاز نیاز ندارد. برای همگام‌سازی چند دستگاه، سرویس اختصاصی همراه سورس را روی یک سرور HTTPS راه‌اندازی کنید. [راهنمای کامل فارسی](docs/USER_GUIDE.fa.md) شامل نصب، تنظیمات، پشتیبان‌گیری، تقویم و یادآورهاست.
+محل معمول ذخیرهٔ داده‌ها پوشهٔ `data` کنار فایل اجرایی است؛ اگر این محل قابل‌نوشتن نباشد، پوشهٔ دادهٔ حساب ویندوز استفاده می‌شود. مسیر فعال در تنظیمات ← داده‌ها قابل مشاهده است. نصب یا اجرای پرتابل به درایو مشخصی محدود نیست. نسخهٔ پرتابل همراه با موتور نمایش ارائه می‌شود و به نصب پیش‌نیاز نیاز ندارد. برای همگام‌سازی چند دستگاه، سرویس اختصاصی همراه سورس را روی یک سرور HTTPS راه‌اندازی کنید. [راهنمای کامل فارسی](docs/USER_GUIDE.fa.md) شامل نصب، تنظیمات، پشتیبان‌گیری، تقویم و یادآورهاست.
 
 ## Author
 
