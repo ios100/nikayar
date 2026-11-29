@@ -10,14 +10,14 @@ Use Node.js 26 or newer. The server has no npm runtime dependencies; it uses bui
 node sync-server/server.mjs
 ```
 
-Defaults: `127.0.0.1:8787`, database `sync-server/data/sync.sqlite3`, registration enabled. The included `start-sync.cmd` uses the D-drive Node runtime when available.
+Defaults: `127.0.0.1:8787`, database `sync-server/data/sync.sqlite3`, registration enabled. The included `start-sync.cmd` uses Node from `PATH`, or the executable specified by `NIKAYAR_NODE`.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `NIKAYAR_SYNC_HOST` | `127.0.0.1` | Bind interface |
-| `NIKAYAR_SYNC_PORT` | `8787` | Listen port |
-| `NIKAYAR_SYNC_DB` | Server's `data/sync.sqlite3` | Database location |
-| `NIKAYAR_ALLOW_REGISTRATION` | `true` | Set to `false` to close new account registration |
+| Variable                     | Default                      | Purpose                                          |
+| ---------------------------- | ---------------------------- | ------------------------------------------------ |
+| `NIKAYAR_SYNC_HOST`          | `127.0.0.1`                  | Bind interface                                   |
+| `NIKAYAR_SYNC_PORT`          | `8787`                       | Listen port                                      |
+| `NIKAYAR_SYNC_DB`            | Server's `data/sync.sqlite3` | Database location                                |
+| `NIKAYAR_ALLOW_REGISTRATION` | `true`                       | Set to `false` to close new account registration |
 
 ## Production deployment
 
@@ -43,14 +43,14 @@ Replace the example domain with a domain you control. Certificate issuance and D
 
 All bodies and responses are JSON. Authenticated calls use `Authorization: Bearer <token>`.
 
-| Method | Path | Request / result |
-| --- | --- | --- |
-| GET | `/health` | Service/version status |
-| POST | `/v1/register` | `{email,password}` → email and session token |
-| POST | `/v1/login` | `{email,password}` → email and session token |
-| POST | `/v1/logout` | Revokes the current token |
-| GET | `/v1/workspace` | `{revision,document}`; revision 0 / null for a new account |
-| PUT | `/v1/workspace` | `{expectedRevision,document}` → new revision, or HTTP 409 on stale writes |
+| Method | Path            | Request / result                                                          |
+| ------ | --------------- | ------------------------------------------------------------------------- |
+| GET    | `/health`       | Service/version status                                                    |
+| POST   | `/v1/register`  | `{email,password}` → email and session token                              |
+| POST   | `/v1/login`     | `{email,password}` → email and session token                              |
+| POST   | `/v1/logout`    | Revokes the current token                                                 |
+| GET    | `/v1/workspace` | `{revision,document}`; revision 0 / null for a new account                |
+| PUT    | `/v1/workspace` | `{expectedRevision,document}` → new revision, or HTTP 409 on stale writes |
 
 Passwords must be 10–1024 characters. Emails are normalized to lowercase. Authentication attempts are rate-limited per source IP. Passwords use salted scrypt; tokens use 256 bits of randomness, are stored only as SHA-256 digests and expire after 30 days. Password reset and email verification are not implemented in version one; accounts are intended for a controlled self-hosted deployment.
 

@@ -5,12 +5,14 @@ Verification date: **2026-11-29**. Target: Windows x64, Rust/Tauri desktop, loca
 | Layer | Coverage | Result |
 | --- | --- | --- |
 | Domain | 13 tests: independent copies, subtask progress, recurring/reset/series deduplication, month ends/leap years, due groups, templates, Markdown, backup validation, Jalali grids/year boundaries and time zones | Passed |
-| Rust | 3 tests: schema/ID/reference rejection; transaction/revision/history/reopen; reminder offsets/repeats/completion exclusion | Passed |
+| Rust | 4 tests: schema/ID/reference rejection; transaction/revision/history/reopen; reminder offsets/repeats/completion exclusion; Unicode data paths, portable fallback and explicit data overrides | Passed |
 | Sync API | 4 tests: health/authentication, registration, login, account isolation, revision conflicts, malformed payloads and session revocation | Passed |
 | Browser UI | 13 scenario groups covering languages, themes, calendar entries, independent copies, subtasks, templates, persistence, search and recycle bin | Passed |
 | Compiled native UI | 14 scenario groups including SQLite revision/history/native-command checks | Passed |
 | Two-device sync UI | 4 scenarios: upload/download, concurrent-edit conflict, resolution with backup, sign-out retaining local work | Passed |
 | Native reminders | 3 scenarios: persisted scheduled dispatch, duplicate suppression, WinRT notification history | Passed |
+
+Release **1.0.1** also passed custom-folder installation, portable execution on an alternate volume with a Persian path containing spaces, fallback when sibling storage is unavailable, and uninstall data preservation.
 
 The frontend production build and TypeScript typecheck also passed. All test data is synthetic and disposable. No user database or live account credential is included in the source/release archives.
 

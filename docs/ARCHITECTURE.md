@@ -45,11 +45,11 @@ An item with no explicit time is scheduled at 09:00. A nonexistent local time du
 
 SQLite tables:
 
-| Table | Purpose |
-| --- | --- |
-| `workspace` | Current JSON document, monotonically increasing revision, UTC update time; a single row with ID 1 |
-| `history` | Up to 100 previous workspace documents, indexed by revision |
-| `notification_log` | Persistent unique occurrence keys and dispatch timestamps |
+| Table              | Purpose                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------- |
+| `workspace`        | Current JSON document, monotonically increasing revision, UTC update time; a single row with ID 1 |
+| `history`          | Up to 100 previous workspace documents, indexed by revision                                       |
+| `notification_log` | Persistent unique occurrence keys and dispatch timestamps                                         |
 
 The document is stored as a snapshot rather than normalized project/task rows. This keeps backup, undo and cross-device transfer atomic and makes version-one migrations straightforward. The tradeoff is whole-document write cost; version one limits a workspace to 10,000 projects, 100,000 tasks and a 32 MB backup. Larger multi-user workloads would need a different storage and merge model.
 
@@ -94,9 +94,9 @@ The protocol synchronizes whole workspaces. It does not claim real-time collabor
 
 ## Filesystem and packaging
 
-The runtime resolves `data/` beside the executable, or uses an explicit `NIKAYAR_DATA_DIR`. It directs WebView user data, temporary files, audio and backups into that location. A `runtime/` sibling supplies the packaged WebView2 engine. Build scripts isolate Rust, npm, NSIS and temporary directories under `D:\nikayar`.
+The runtime uses an explicit `NIKAYAR_DATA_DIR` when supplied. Otherwise it probes `data/` beside the executable and falls back to `%LOCALAPPDATA%/Nikayar/data` if the sibling folder cannot be written. An explicit invalid override reports an error instead of silently choosing another workspace. The active directory is returned by `load_workspace` and shown in Settings → Data. WebView user data, temporary files, audio and backups share that location. A `runtime/` sibling supplies the packaged WebView2 engine. Build scripts isolate tools, caches and temporary files under the configurable `NIKAYAR_BUILD_ROOT`.
 
-The custom NSIS installer accepts destinations on D, includes the executable and runtime, creates a Windows uninstall entry, and preserves `data/` during uninstall. No user task database or sign-in token is distributed with the release. The portable ZIP contains the same application binary and runtime with an initially absent data directory.
+The custom NSIS installer accepts user-selected destinations on any drive, defaults to the current user’s application directory, includes the executable and runtime, creates a Windows uninstall entry, and preserves `data/` during uninstall. No user task database or sign-in token is distributed with the release. The portable ZIP contains the same application binary and runtime with an initially absent data directory.
 
 ## Security and limits
 
