@@ -1,9 +1,9 @@
 {
   "edition": "portable",
   "status": "passed",
-  "directory": "D:\\nikayar\\verification\\portable-extract\\Nikayar-1.0.0-Portable\\data",
+  "directory": "<application-folder>/data",
   "revision": 3,
-  "notificationHistoryCount": 4,
+  "notificationHistoryCount": 10,
   "checks": [
     "Packaged executable launches",
     "Bundled UI and fonts load",

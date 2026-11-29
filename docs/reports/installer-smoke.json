@@ -1,9 +1,9 @@
 {
   "edition": "installer",
   "status": "passed",
-  "directory": "D:\\nikayar\\verification\\installed-smoke\\data",
-  "revision": 6,
-  "notificationHistoryCount": 6,
+  "directory": "<application-folder>/data",
+  "revision": 3,
+  "notificationHistoryCount": 12,
   "checks": [
     "Packaged executable launches",
     "Bundled UI and fonts load",

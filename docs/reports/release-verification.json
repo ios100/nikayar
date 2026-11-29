@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "date": "2026-11-29",
   "status": "passed",
   "checks": {
@@ -7,11 +7,14 @@
     "official_bundled_runtime": true,
     "portable_archive_integrity": true,
     "portable_launch_and_persistence": true,
-    "installer_silent_install_on_D": true,
+    "installer_custom_directory_installation": true,
+    "unicode_and_spaced_paths": true,
+    "portable_alternate_volume_execution": true,
+    "portable_user_data_fallback": true,
     "installed_launch_and_persistence": true,
     "uninstall_removes_application_and_runtime": true,
     "uninstall_preserves_sqlite_data": true,
     "windows_notification_history": true
   },
-  "application_sha256": "6c6bc64df751ada8d821c4edcfb3e06ecb02a7720c3cbb6afaa9b604daf3b37d"
+  "application_sha256": "fc797e77cdc35b08f64be87ca920997defd0c7a5aedfdc154f2a33778fc399ef"
 }
