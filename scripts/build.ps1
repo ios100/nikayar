@@ -14,5 +14,5 @@ try {
   }
   & npm.cmd run tauri build -- --no-bundle
   if ($LASTEXITCODE) { throw 'Tauri build failed' }
-  Write-Host 'Built application under D:\nikayar\build\target\release\nikayar.exe'
+  Write-Host "Built application: $(Join-Path $env:CARGO_TARGET_DIR 'release\nikayar.exe')"
 } finally { Pop-Location }

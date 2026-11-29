@@ -2,17 +2,33 @@
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 Name "Nikayar"
-OutFile "D:\nikayar\releases\Nikayar-1.0.0-Setup.exe"
-InstallDir "D:\nikayar\installed"
+!ifndef VERSION
+ !define VERSION "1.0.1"
+!endif
+!ifndef SOURCE_DIR
+ !define SOURCE_DIR ".."
+!endif
+!ifndef APP_BINARY
+ !define APP_BINARY "${SOURCE_DIR}\src-tauri\target\release\nikayar.exe"
+!endif
+!ifndef WEBVIEW_RUNTIME
+ !error "Supply /DWEBVIEW_RUNTIME=<Fixed Version WebView2 folder>"
+!endif
+!ifndef OUTPUT_FILE
+ !define OUTPUT_FILE "${SOURCE_DIR}\Nikayar-${VERSION}-Setup.exe"
+!endif
+OutFile "${OUTPUT_FILE}"
+InstallDir "$LOCALAPPDATA\Programs\Nikayar"
+InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nikayar" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
 BrandingText "Nikayar · Mehdi Karami · mehdi-karami.ir"
-VIProductVersion "1.0.0.0"
+VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "Nikayar"
 VIAddVersionKey "CompanyName" "Mehdi Karami"
 VIAddVersionKey "FileDescription" "Nikayar bilingual task manager installer"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "© 2026 Mehdi Karami"
 !define MUI_ICON "..\src-tauri\icons\icon.ico"
 !define MUI_UNICON "..\src-tauri\icons\icon.ico"
@@ -27,35 +43,23 @@ VIAddVersionKey "LegalCopyright" "© 2026 Mehdi Karami"
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Farsi"
 
-Function .onVerifyInstDir
- StrCpy $0 $INSTDIR 3
- ${If} $0 != "D:\"
-   Abort
- ${EndIf}
-FunctionEnd
-
 Section "Nikayar" SEC_MAIN
- StrCpy $0 $INSTDIR 3
- ${If} $0 != "D:\"
-   MessageBox MB_OK "Please choose a directory on drive D. / مسیر نصب را روی درایو D انتخاب کنید."
-   Abort
- ${EndIf}
  ; The data directory is deliberately excluded from installation and uninstallation.
  SetOutPath "$INSTDIR"
- File /oname=Nikayar.exe "D:\nikayar\build\target\release\nikayar.exe"
- File "D:\nikayar\source\README.md"
- File "D:\nikayar\source\docs\USER_GUIDE.fa.md"
- File "D:\nikayar\source\LICENSE"
- File "D:\nikayar\source\THIRD_PARTY_NOTICES.md"
- File "D:\nikayar\source\THIRD_PARTY_LICENSES.txt"
+ File /oname=Nikayar.exe "${APP_BINARY}"
+ File "${SOURCE_DIR}\README.md"
+ File "${SOURCE_DIR}\docs\USER_GUIDE.fa.md"
+ File "${SOURCE_DIR}\LICENSE"
+ File "${SOURCE_DIR}\THIRD_PARTY_NOTICES.md"
+ File "${SOURCE_DIR}\THIRD_PARTY_LICENSES.txt"
  SetOutPath "$INSTDIR\docs"
- File /r /x PHASES.md /x TESTING.md "D:\nikayar\source\docs\*.*"
+ File /r /x PHASES.md /x TESTING.md /x reports "${SOURCE_DIR}\docs\*.*"
  SetOutPath "$INSTDIR\runtime"
- File /r "D:\nikayar\tools\webview2\*.*"
+ File /r "${WEBVIEW_RUNTIME}\*.*"
  SetOutPath "$INSTDIR"
  WriteUninstaller "$INSTDIR\Uninstall-Nikayar.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nikayar" "DisplayName" "Nikayar"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nikayar" "DisplayVersion" "1.0.0"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nikayar" "DisplayVersion" "${VERSION}"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nikayar" "Publisher" "Mehdi Karami"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nikayar" "URLInfoAbout" "https://mehdi-karami.ir"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nikayar" "InstallLocation" "$INSTDIR"

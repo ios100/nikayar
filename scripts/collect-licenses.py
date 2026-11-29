@@ -2,9 +2,11 @@
 from pathlib import Path
 import json
 import tomllib
+import os
 
 root = Path(__file__).resolve().parent.parent
-registry = Path(r"D:\nikayar\tools\cargo\registry\src\index.crates.io-1949cf8c6b5b557f")
+cargo_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+registries = list((cargo_home / "registry/src").glob("*"))
 out = ["NIKAYAR — THIRD-PARTY LICENSE TEXTS\n", "Generated from installed npm packages and locked Rust crates.\n"]
 
 def collect(directory, label):
@@ -23,6 +25,7 @@ for name, package in lock.get("packages", {}).items():
     if name:
         collect(root / name, f"npm: {name.removeprefix('node_modules/')} {package.get('version', '')} ({package.get('license', 'see package')})")
 for package in tomllib.loads((root / "src-tauri/Cargo.lock").read_text(encoding="utf-8"))["package"]:
-    collect(registry / f"{package['name']}-{package['version']}", f"Rust: {package['name']} {package['version']}")
+    for registry in registries:
+        collect(registry / f"{package['name']}-{package['version']}", f"Rust: {package['name']} {package['version']}")
 (root / "THIRD_PARTY_LICENSES.txt").write_text("\n".join(out), encoding="utf-8")
 print(f"Collected {len(out)-2} license files")
