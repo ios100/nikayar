@@ -1,0 +1,15 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createSyncServer} from './server.mjs';
+import {blank,newProject,newTask} from '../src/domain.ts';
+const directory=mkdtempSync(join(tmpdir(),'nikayar-sync-'));let server,url;let token,otherToken;
+const call=async(path,method='GET',body,auth)=>{const r=await fetch(url+path,{method,headers:{'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+auth}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,body:await r.json()};};
+before(async()=>{server=createSyncServer({database:join(directory,'test.sqlite3'),rateLimit:100});await new Promise(r=>server.listen(0,'127.0.0.1',r));url='http://127.0.0.1:'+server.address().port;});
+after(async()=>{await new Promise(r=>server.close(r));rmSync(directory,{recursive:true});});
+test('health and unauthenticated isolation',async()=>{assert.equal((await call('/health')).status,200);assert.equal((await call('/v1/workspace')).status,401);});
+test('registration validation and secure login',async()=>{assert.equal((await call('/v1/register','POST',{email:'bad',password:'short'})).status,400);const r=await call('/v1/register','POST',{email:'Mehdi@example.com',password:'strong-password-123'});assert.equal(r.status,201);assert.equal(r.body.email,'mehdi@example.com');token=r.body.token;assert.equal(token.length,43);assert.equal((await call('/v1/register','POST',{email:'mehdi@example.com',password:'strong-password-123'})).status,409);assert.equal((await call('/v1/login','POST',{email:'mehdi@example.com',password:'wrong-password'})).status,401);assert.equal((await call('/v1/login','POST',{email:'mehdi@example.com',password:'strong-password-123'})).status,200);otherToken=(await call('/v1/register','POST',{email:'other@example.com',password:'other-password-123'})).body.token;});
+test('revision sync prevents overwrites and isolates accounts',async()=>{const w=blank();const p=newProject('پروژه');w.projects.push(p);w.tasks.push(newTask(p.id,'قرار کاری','2026-11-29'));assert.equal((await call('/v1/workspace','PUT',{expectedRevision:0,document:w},token)).body.revision,1);const read=await call('/v1/workspace','GET',undefined,token);assert.equal(read.body.document.tasks[0].title,'قرار کاری');assert.equal((await call('/v1/workspace','PUT',{expectedRevision:0,document:w},token)).status,409);assert.equal((await call('/v1/workspace','GET',undefined,otherToken)).body.document,null);assert.equal((await call('/v1/workspace','PUT',{expectedRevision:1,document:w},token)).body.revision,2);});
+test('malformed backups are rejected and logout revokes tokens',async()=>{assert.equal((await call('/v1/workspace','PUT',{expectedRevision:2,document:{schema:99}},token)).status,400);assert.equal((await call('/v1/logout','POST',undefined,otherToken)).status,200);assert.equal((await call('/v1/workspace','GET',undefined,otherToken)).status,401);});
