@@ -1,0 +1,30 @@
+name: Build and test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - name: Install locked frontend dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck and bundle UI
+        run: npm run build
+      - name: Domain tests
+        run: npm test
+      - name: Account and sync API tests
+        run: npm run test:server
+      - name: Select stable MSVC Rust
+        run: rustup default stable
+      - name: Rust database and reminder tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Compile Windows application
+        run: npm run tauri build -- --no-bundle
