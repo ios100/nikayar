@@ -439,13 +439,59 @@ async fn sync_request(request: NetworkRequest) -> Result<NetworkResponse, String
     .await
     .map_err(|e| e.to_string())?
 }
+fn writable_directory(directory: &std::path::Path) -> Result<(), String> {
+    fs::create_dir_all(directory).map_err(|e| e.to_string())?;
+    let probe = directory.join(format!(
+        ".nikayar-write-check-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    ));
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .map_err(|e| e.to_string())?;
+    fs::remove_file(probe).map_err(|e| e.to_string())
+}
+
+fn resolve_data_directory(
+    parent: &std::path::Path,
+    explicit: Option<PathBuf>,
+    local_app_data: Option<PathBuf>,
+) -> Result<PathBuf, String> {
+    if let Some(directory) = explicit {
+        writable_directory(&directory)?;
+        return Ok(directory);
+    }
+    let portable = parent.join("data");
+    match writable_directory(&portable) {
+        Ok(()) => Ok(portable),
+        Err(error) => {
+            let fallback = local_app_data
+                .ok_or_else(|| format!("Cannot write application data: {error}"))?
+                .join("Nikayar")
+                .join("data");
+            writable_directory(&fallback)?;
+            Ok(fallback)
+        }
+    }
+}
+
 fn main() {
     let exe = std::env::current_exe().expect("Application path");
     let parent = exe.parent().unwrap();
-    let directory = std::env::var_os("NIKAYAR_DATA_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| parent.join("data"));
-    fs::create_dir_all(directory.join("temp")).expect("Writable data directory required");
+    let directory = match resolve_data_directory(
+        parent,
+        std::env::var_os("NIKAYAR_DATA_DIR").map(PathBuf::from),
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
+    ) {
+        Ok(directory) => directory,
+        Err(error) => {
+            rfd::MessageDialog::new().set_title("Nikayar — Data folder / پوشهٔ داده‌ها").set_description(format!("Unable to create writable application data. / امکان ذخیرهٔ داده‌ها وجود ندارد.\n{error}")).show();
+            return;
+        }
+    };
+    fs::create_dir_all(directory.join("temp")).expect("Data temp directory");
     fs::create_dir_all(directory.join("sounds")).expect("Sound directory");
     let icon = directory.join("notification-icon.png");
     let _ = fs::write(&icon, include_bytes!("../icons/icon.png"));
@@ -603,6 +649,29 @@ mod tests {
         assert_eq!(reminder_ticks(&d, at + 400).len(), 0);
         d["tasks"][0]["done"] = Value::Bool(true);
         assert!(reminder_ticks(&d, at).is_empty());
+    }
+    #[test]
+    fn portable_data_selection_uses_unicode_path_and_fallback() {
+        let root = std::env::temp_dir().join(format!("nikayar-location-{}", std::process::id()));
+        let parent = root.join("مسیر دلخواه with spaces");
+        let local = root.join("user-profile");
+        assert_eq!(
+            resolve_data_directory(&parent, None, Some(local.clone())).unwrap(),
+            parent.join("data")
+        );
+        fs::remove_dir(parent.join("data")).unwrap();
+        fs::write(parent.join("data"), "blocks sibling storage").unwrap();
+        assert_eq!(
+            resolve_data_directory(&parent, None, Some(local.clone())).unwrap(),
+            local.join("Nikayar/data")
+        );
+        let explicit = root.join("explicit workspace");
+        assert_eq!(
+            resolve_data_directory(&parent, Some(explicit.clone()), Some(local.clone())).unwrap(),
+            explicit
+        );
+        assert!(resolve_data_directory(&parent, Some(parent.join("data")), Some(local)).is_err());
+        fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn transaction_revision_history_and_reopen() {
