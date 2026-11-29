@@ -1,0 +1,17 @@
+{
+  "results": [
+    {
+      "name": "Rust worker dispatches a due reminder from persisted SQLite data",
+      "status": "passed"
+    },
+    {
+      "name": "Persistent occurrence key prevents duplicate dispatch on subsequent scans",
+      "status": "passed"
+    },
+    {
+      "name": "WinRT accepts the toast and records it in Nikayar notification history",
+      "status": "passed"
+    }
+  ],
+  "notificationHistoryCount": 3
+}

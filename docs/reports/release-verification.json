@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "date": "2026-11-29",
+  "status": "passed",
+  "checks": {
+    "native_application": true,
+    "official_bundled_runtime": true,
+    "portable_archive_integrity": true,
+    "portable_launch_and_persistence": true,
+    "installer_silent_install_on_D": true,
+    "installed_launch_and_persistence": true,
+    "uninstall_removes_application_and_runtime": true,
+    "uninstall_preserves_sqlite_data": true,
+    "windows_notification_history": true
+  },
+  "application_sha256": "6c6bc64df751ada8d821c4edcfb3e06ecb02a7720c3cbb6afaa9b604daf3b37d"
+}

@@ -1,0 +1,15 @@
+{
+  "edition": "portable",
+  "status": "passed",
+  "directory": "D:\\nikayar\\verification\\portable-extract\\Nikayar-1.0.0-Portable\\data",
+  "revision": 3,
+  "notificationHistoryCount": 4,
+  "checks": [
+    "Packaged executable launches",
+    "Bundled UI and fonts load",
+    "Persian RTL renders",
+    "Native SQLite writes survive reload",
+    "Daily JSON backup exists",
+    "Native Windows toast is recorded"
+  ]
+}

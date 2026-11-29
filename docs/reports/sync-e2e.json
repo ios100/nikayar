@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "name": "Account registration uploads workspace and second-device login downloads it",
+      "status": "passed"
+    },
+    {
+      "name": "Concurrent device edits require explicit conflict resolution",
+      "status": "passed"
+    },
+    {
+      "name": "Server-version resolution preserves a downloaded local backup and converges clients",
+      "status": "passed"
+    },
+    {
+      "name": "Sign-out revokes the server session while retaining local work",
+      "status": "passed"
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,15 @@
+{
+  "edition": "installer",
+  "status": "passed",
+  "directory": "D:\\nikayar\\verification\\installed-smoke\\data",
+  "revision": 6,
+  "notificationHistoryCount": 6,
+  "checks": [
+    "Packaged executable launches",
+    "Bundled UI and fonts load",
+    "Persian RTL renders",
+    "Native SQLite writes survive reload",
+    "Daily JSON backup exists",
+    "Native Windows toast is recorded"
+  ]
+}

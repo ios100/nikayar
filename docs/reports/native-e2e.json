@@ -1,0 +1,62 @@
+{
+  "mode": "native",
+  "results": [
+    {
+      "name": "Persian RTL project cards and embedded fonts",
+      "status": "passed"
+    },
+    {
+      "name": "Jalali calendar with 42 selectable days",
+      "status": "passed"
+    },
+    {
+      "name": "English LTR, project list, and grouped global due list",
+      "status": "passed"
+    },
+    {
+      "name": "Live theme switch and multiple advance/repeating notification settings",
+      "status": "passed"
+    },
+    {
+      "name": "Task creation in multiple projects with independent completion and subtasks",
+      "status": "passed"
+    },
+    {
+      "name": "Subtask toggles update project progress",
+      "status": "passed"
+    },
+    {
+      "name": "Project task-list template creation",
+      "status": "passed"
+    },
+    {
+      "name": "Calendar date-bound appointment with start/end time and custom repeating reminders",
+      "status": "passed"
+    },
+    {
+      "name": "Native SQLite persistence after WebView reload",
+      "status": "passed"
+    },
+    {
+      "name": "Keyboard search and modal dismissal",
+      "status": "passed"
+    },
+    {
+      "name": "Project recycle bin restores project and associated tasks",
+      "status": "passed"
+    },
+    {
+      "name": "Template creates a new project with an independent task list",
+      "status": "passed"
+    },
+    {
+      "name": "Rust command validation, optimistic revision checks, recovery history, and Windows notification dispatch",
+      "status": "passed"
+    },
+    {
+      "name": "No uncaught JavaScript errors",
+      "status": "passed"
+    }
+  ],
+  "errors": []
+}
