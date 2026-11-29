@@ -1,0 +1,7 @@
+node_modules/
+dist/
+target/
+data/
+*.log
+test-results/
+src-tauri/gen/
