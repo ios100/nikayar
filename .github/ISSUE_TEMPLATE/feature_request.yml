@@ -1,0 +1,17 @@
+name: Feature request / پیشنهاد قابلیت
+description: Describe a useful improvement.
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested behavior and examples
+    validations:
+      required: true

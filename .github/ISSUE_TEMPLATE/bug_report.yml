@@ -1,0 +1,26 @@
+name: Bug report / گزارش ایراد
+description: Report a reproducible problem in Nikayar.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened and what did you expect?
+      description: Include the smallest steps to reproduce. Do not include private tasks or credentials.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version and Windows version
+    validations:
+      required: true
+  - type: input
+    id: region
+    attributes:
+      label: Language, calendar and time zone
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or sanitized evidence
