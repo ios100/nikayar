@@ -1,0 +1,568 @@
+import { useState } from "react";
+import { Plus, Trash2, Bell, StickyNote } from "lucide-react";
+import {
+  Task,
+  Project,
+  Workspace,
+  Reminder,
+  newTask,
+  newProject,
+  uid,
+  defaultReminder,
+  saveTask,
+  Template,
+  useTemplate,
+} from "./domain";
+import { T } from "./i18n";
+import {
+  Modal,
+  Field,
+  DatePicker,
+  IconButton,
+  ReminderFields,
+  CheckBox,
+} from "./components";
+
+export function TaskEditor({
+  workspace,
+  initial,
+  initialProject,
+  date,
+  onSave,
+  onClose,
+  t,
+}: {
+  workspace: Workspace;
+  initial?: Task;
+  initialProject?: string;
+  date?: string;
+  onSave: (w: Workspace) => void;
+  onClose: () => void;
+  t: T;
+}) {
+  const projects = workspace.projects.filter(
+    (p) => !p.deletedAt && p.status !== "archived",
+  );
+  const [task, setTask] = useState<Task>(() =>
+    structuredClone(
+      initial ||
+        newTask(initialProject || projects[0]?.id || "", "", date || ""),
+    ),
+  );
+  const [selected, setSelected] = useState<string[]>(
+    [task.projectId].filter(Boolean),
+  );
+  const [tagsText, setTagsText] = useState(task.tags.join(", "));
+  const [error, setError] = useState("");
+  const [showProjects, setShowProjects] = useState(false);
+  const update = (patch: Partial<Task>) =>
+    setTask((prev) => ({ ...prev, ...patch }));
+  const submit = () => {
+    try {
+      if (task.repeat !== "none" && !task.dueDate) {
+        setError(t("dueDate") + " · " + t("required"));
+        return;
+      }
+      onSave(
+        saveTask(
+          workspace,
+          {
+            ...task,
+            tags: tagsText
+              .split(/[,،]/)
+              .map((x) => x.trim())
+              .filter(Boolean),
+            subtasks: task.subtasks.filter((x) => x.title.trim()),
+          },
+          selected,
+          !!initial,
+        ),
+      );
+      onClose();
+    } catch (e) {
+      setError(t("invalid"));
+    }
+  };
+  return (
+    <Modal
+      title={t(initial ? "editTask" : "newTask")}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <button className="button secondary" onClick={onClose}>
+            {t("cancel")}
+          </button>
+          <button className="button primary" onClick={submit}>
+            {t("save")}
+          </button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+        className="editor-form"
+      >
+        <Field label={t("title")} required>
+          <input
+            autoFocus
+            value={task.title}
+            maxLength={500}
+            onChange={(e) => update({ title: e.target.value })}
+            aria-label={t("title")}
+          />
+        </Field>
+        <div className="field">
+          <span className="field-label">
+            {t("whichProjects")} <span className="required">*</span>
+          </span>
+          <button
+            type="button"
+            className="project-select"
+            onClick={() => setShowProjects(!showProjects)}
+          >
+            {selected
+              .map((id) => {
+                const p = projects.find((x) => x.id === id);
+                return p ? `${p.emoji} ${p.name}` : "";
+              })
+              .join(" · ") || t("choose")}
+            <span>⌄</span>
+          </button>
+          {showProjects && (
+            <div className="project-options">
+              {projects.map((p) => (
+                <label key={p.id}>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(p.id)}
+                    onChange={(e) =>
+                      setSelected((prev) =>
+                        e.target.checked
+                          ? [...prev, p.id]
+                          : prev.filter((id) => id !== p.id),
+                      )
+                    }
+                  />
+                  {p.emoji} {p.name}
+                </label>
+              ))}
+            </div>
+          )}
+          <small>{t("independent")}</small>
+        </div>
+        <div className="optional-divider">
+          <b>{t("optional")}</b>
+          <small>{t("optionalHelp")}</small>
+        </div>
+        <div className="form-grid">
+          <Field label={t("entryKind")}>
+            <select
+              value={task.kind}
+              onChange={(e) => update({ kind: e.target.value as Task["kind"] })}
+            >
+              {(["task", "event", "appointment", "occasion"] as const).map(
+                (k) => (
+                  <option key={k} value={k}>
+                    {t(k)}
+                  </option>
+                ),
+              )}
+            </select>
+          </Field>
+          <Field label={t("typePriority")}>
+            <div className="row">
+              <select
+                value={task.type}
+                onChange={(e) =>
+                  update({ type: e.target.value as Task["type"] })
+                }
+              >
+                {(["feature", "bug", "idea", "maintenance"] as const).map(
+                  (k, i) => (
+                    <option key={k} value={k}>
+                      {["✨", "🐞", "💡", "🔧"][i]} {t(k)}
+                    </option>
+                  ),
+                )}
+              </select>
+              <select
+                value={task.priority}
+                onChange={(e) =>
+                  update({ priority: e.target.value as Task["priority"] })
+                }
+              >
+                {(["high", "medium", "low"] as const).map((k, i) => (
+                  <option key={k} value={k}>
+                    {["🔴", "🟡", "🟢"][i]} {t(k)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </Field>
+        </div>
+        <div className="form-grid date-row">
+          <Field label={t("dueDate")}>
+            <DatePicker
+              value={task.dueDate}
+              onChange={(dueDate) => update({ dueDate })}
+              settings={workspace.settings}
+              t={t}
+            />
+          </Field>
+          <Field label={t("dueTime")}>
+            <input
+              type="time"
+              value={task.dueTime}
+              onChange={(e) => update({ dueTime: e.target.value })}
+            />
+          </Field>
+          <Field label={t("endTime")}>
+            <input
+              type="time"
+              value={task.endTime}
+              onChange={(e) => update({ endTime: e.target.value })}
+            />
+          </Field>
+        </div>
+        <div className="form-grid">
+          <Field label={t("repeat")}>
+            <select
+              value={task.repeat}
+              onChange={(e) =>
+                update({ repeat: e.target.value as Task["repeat"] })
+              }
+            >
+              {(["none", "daily", "weekly", "monthly", "yearly"] as const).map(
+                (k) => (
+                  <option key={k} value={k}>
+                    {t(k)}
+                  </option>
+                ),
+              )}
+            </select>
+          </Field>
+          {task.repeat !== "none" && (
+            <Field label={t("every")}>
+              <input
+                type="number"
+                min={1}
+                max={365}
+                value={task.repeatEvery}
+                onChange={(e) =>
+                  update({
+                    repeatEvery: Math.min(
+                      365,
+                      Math.max(1, Number(e.target.value) || 1),
+                    ),
+                  })
+                }
+              />
+            </Field>
+          )}
+        </div>
+        <Field label={t("remindMe")}>
+          <select
+            value={task.reminder ? "custom" : "default"}
+            onChange={(e) =>
+              update({
+                reminder:
+                  e.target.value === "custom"
+                    ? structuredClone(workspace.settings.reminder)
+                    : null,
+              })
+            }
+          >
+            <option value="default">{t("inheritReminder")}</option>
+            <option value="custom">{t("customReminder")}</option>
+          </select>
+        </Field>
+        {task.reminder && (
+          <ReminderFields
+            value={task.reminder}
+            onChange={(reminder) => update({ reminder })}
+            t={t}
+          />
+        )}
+        <div className="field">
+          <span className="field-label">{t("subtasks")}</span>
+          <div className="subtask-editor">
+            {task.subtasks.map((s, i) => (
+              <div key={s.id} className="subtask-editor-item">
+                <div className="row">
+                  <CheckBox
+                    checked={s.done}
+                    label={s.title || t("subtasks")}
+                    onChange={() =>
+                      update({
+                        subtasks: task.subtasks.map((x, j) =>
+                          j === i ? { ...x, done: !x.done } : x,
+                        ),
+                      })
+                    }
+                  />
+                  <input
+                    value={s.title}
+                    maxLength={500}
+                    placeholder={t("title")}
+                    onChange={(e) =>
+                      update({
+                        subtasks: task.subtasks.map((x, j) =>
+                          j === i ? { ...x, title: e.target.value } : x,
+                        ),
+                      })
+                    }
+                  />
+                  <DatePicker
+                    value={s.dueDate}
+                    onChange={(dueDate) =>
+                      update({
+                        subtasks: task.subtasks.map((x, j) =>
+                          j === i ? { ...x, dueDate } : x,
+                        ),
+                      })
+                    }
+                    settings={workspace.settings}
+                    t={t}
+                  />
+                  <IconButton
+                    label={t("delete")}
+                    onClick={() =>
+                      update({
+                        subtasks: task.subtasks.filter((_, j) => j !== i),
+                      })
+                    }
+                  >
+                    <Trash2 size={19} />
+                  </IconButton>
+                </div>
+                <textarea
+                  rows={1}
+                  placeholder={t("notes")}
+                  value={s.notes}
+                  maxLength={50000}
+                  onChange={(e) =>
+                    update({
+                      subtasks: task.subtasks.map((x, j) =>
+                        j === i ? { ...x, notes: e.target.value } : x,
+                      ),
+                    })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="quiet-button add-subtask"
+            onClick={() =>
+              update({
+                subtasks: [
+                  ...task.subtasks,
+                  { id: uid(), title: "", done: false, dueDate: "", notes: "" },
+                ],
+              })
+            }
+          >
+            <Plus size={18} />
+            {t("addSubtask")}
+          </button>
+        </div>
+        <Field label={t("notes")}>
+          <textarea
+            rows={4}
+            value={task.notes}
+            maxLength={50000}
+            onChange={(e) => update({ notes: e.target.value })}
+          />
+        </Field>
+        <Field label={t("tags")}>
+          <input
+            value={tagsText}
+            onChange={(e) => setTagsText(e.target.value)}
+          />
+        </Field>
+        {error && (
+          <div className="inline-error" role="alert">
+            {error}
+          </div>
+        )}
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  );
+}
+export function ProjectEditor({
+  workspace,
+  initial,
+  onSave,
+  onClose,
+  t,
+}: {
+  workspace: Workspace;
+  initial?: Project;
+  onSave: (w: Workspace) => void;
+  onClose: () => void;
+  t: T;
+}) {
+  const [project, setProject] = useState<Project>(() =>
+    structuredClone(initial || newProject("", workspace.projects.length)),
+  );
+  const [template, setTemplate] = useState("");
+  const [error, setError] = useState("");
+  const update = (patch: Partial<Project>) =>
+    setProject((prev) => ({ ...prev, ...patch }));
+  const save = () => {
+    if (!project.name.trim()) {
+      setError(t("invalid"));
+      return;
+    }
+    const w = structuredClone(workspace);
+    if (initial)
+      w.projects = w.projects.map((p) => (p.id === project.id ? project : p));
+    else if (template) {
+      onSave(
+        useTemplate(
+          w,
+          w.templates.find((x) => x.id === template)!,
+          project.name,
+        ),
+      );
+      onClose();
+      return;
+    } else w.projects.push(project);
+    onSave(w);
+    onClose();
+  };
+  return (
+    <Modal
+      title={t(initial ? "editProject" : "newProject")}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="button secondary" onClick={onClose}>
+            {t("cancel")}
+          </button>
+          <button className="button primary" onClick={save}>
+            {t("save")}
+          </button>
+        </>
+      }
+    >
+      <form
+        className="editor-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <Field label={t("projectName")} required>
+          <input
+            autoFocus
+            value={project.name}
+            maxLength={200}
+            onChange={(e) => update({ name: e.target.value })}
+          />
+        </Field>
+        <Field label={t("description")}>
+          <textarea
+            value={project.description}
+            maxLength={50000}
+            rows={3}
+            onChange={(e) => update({ description: e.target.value })}
+          />
+        </Field>
+        <div className="form-grid">
+          <Field label={t("emoji")}>
+            <input
+              value={project.emoji}
+              maxLength={12}
+              onChange={(e) => update({ emoji: e.target.value })}
+            />
+          </Field>
+          <Field label={t("color")}>
+            <input
+              type="color"
+              value={project.color}
+              onChange={(e) => update({ color: e.target.value })}
+            />
+          </Field>
+        </div>
+        <div className="emoji-palette">
+          {[
+            "📁",
+            "🌱",
+            "💰",
+            "🍲",
+            "🌤️",
+            "🗺️",
+            "🖼️",
+            "🚀",
+            "📚",
+            "🎯",
+            "💼",
+            "🏠",
+            "❤️",
+            "🎨",
+            "💻",
+            "🧠",
+          ].map((e) => (
+            <button
+              type="button"
+              key={e}
+              className={project.emoji === e ? "selected" : ""}
+              onClick={() => update({ emoji: e })}
+            >
+              {e}
+            </button>
+          ))}
+        </div>
+        <Field label={t("status")}>
+          <select
+            value={project.status}
+            onChange={(e) =>
+              update({ status: e.target.value as Project["status"] })
+            }
+          >
+            {(["active", "pending", "finished", "archived"] as const).map(
+              (k) => (
+                <option key={k} value={k}>
+                  {t(k)}
+                </option>
+              ),
+            )}
+          </select>
+        </Field>
+        {project.status === "pending" && (
+          <Field label={t("pendingReason")}>
+            <input
+              value={project.pendingReason}
+              maxLength={50000}
+              onChange={(e) => update({ pendingReason: e.target.value })}
+            />
+          </Field>
+        )}
+        {!initial && workspace.templates.length > 0 && (
+          <Field label={t("fromTemplate")}>
+            <select
+              value={template}
+              onChange={(e) => setTemplate(e.target.value)}
+            >
+              <option value="">—</option>
+              {workspace.templates.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {error && <p className="inline-error">{error}</p>}
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  );
+}
