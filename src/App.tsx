@@ -99,6 +99,8 @@ export default function App() {
   const stateRef = useRef(w);
   stateRef.current = w;
   const dragId = useRef("");
+  const projectDragPointer = useRef<number | null>(null);
+  const [projectDropTarget, setProjectDropTarget] = useState<string | null>(null);
   const saveCounter = useRef(0);
   const t = translator(w?.settings.language || "fa");
   const fa = w?.settings.language !== "en";
@@ -312,6 +314,16 @@ export default function App() {
     return a.order - b.order;
   });
   const movableProjects = projects.filter((p) => !p.pinned);
+
+  function projectAtPoint(x: number, y: number) {
+    return document.elementFromPoint(x, y)
+      ?.closest<HTMLElement>(".project-card[data-project-id]")?.dataset.projectId;
+  }
+  function clearProjectDrag(pointerId: number) {
+    if (projectDragPointer.current !== pointerId) return;
+    projectDragPointer.current = null;
+    setProjectDropTarget(null);
+  }
   function reorderProjects(id: string, target: string) {
     if (sort !== "order" || id === target) return;
     const source = movableProjects.findIndex((p) => p.id === id);
@@ -553,7 +565,6 @@ export default function App() {
   function projectCard(p: D.Project) {
     const pt = tasksByProject.get(p.id)!;
     const canMove = sort === "order" && !p.pinned;
-    const dragType = "application/x-nikayar-project";
     const pendingTasks = p.status === "archived" ? [] : orderTasks(pt.filter((x) => !x.done));
     const lateCount = pendingTasks.filter(
       (x) => x.dueDate && x.dueDate < today,
@@ -562,20 +573,12 @@ export default function App() {
       <article
         key={p.id}
         className={
-          "project-card " + (p.status === "pending" ? "is-pending" : "")
+          "project-card " +
+          (p.status === "pending" ? "is-pending " : "") +
+          (projectDropTarget === p.id ? "project-drop-target" : "")
         }
+        data-project-id={p.id}
         style={{ "--project-color": p.color } as React.CSSProperties}
-        onDragOver={(e) => {
-          if (canMove && e.dataTransfer.types.includes(dragType)) {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "move";
-          }
-        }}
-        onDrop={(e) => {
-          if (!canMove || !e.dataTransfer.types.includes(dragType)) return;
-          e.preventDefault();
-          reorderProjects(e.dataTransfer.getData(dragType), p.id);
-        }}
       >
         <div className="project-card-header">
           <button
@@ -584,11 +587,28 @@ export default function App() {
             aria-label={t("reorder") + " " + p.name}
             title={t("reorder")}
             disabled={!canMove}
-            draggable={canMove}
-            onDragStart={(e) => {
-              e.dataTransfer.setData(dragType, p.id);
-              e.dataTransfer.effectAllowed = "move";
+            onPointerDown={(e) => {
+              if (!canMove || !e.isPrimary || e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              projectDragPointer.current = e.pointerId;
             }}
+            onPointerMove={(e) => {
+              if (projectDragPointer.current !== e.pointerId) return;
+              const target = projectAtPoint(e.clientX, e.clientY);
+              setProjectDropTarget(
+                target && target !== p.id && movableProjects.some((item) => item.id === target)
+                  ? target
+                  : null,
+              );
+            }}
+            onPointerUp={(e) => {
+              if (projectDragPointer.current !== e.pointerId) return;
+              clearProjectDrag(e.pointerId);
+              const target = projectAtPoint(e.clientX, e.clientY);
+              if (target) reorderProjects(p.id, target);
+            }}
+            onPointerCancel={(e) => clearProjectDrag(e.pointerId)}
+            onLostPointerCapture={(e) => clearProjectDrag(e.pointerId)}
             onKeyDown={(e) => {
               if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
               e.preventDefault();
