@@ -259,11 +259,10 @@ export default function App() {
   function toggleTask(task: D.Task) {
     replace(D.toggleTask(w!, task.id));
   }
-  function reorder(id: string, target: string, what: "project" | "task") {
+  function reorderTask(id: string, target: string) {
     if (id === target || !id) return;
     mutate((n) => {
-      const items = what === "project" ? n.projects : n.tasks;
-      const ordered = [...items].sort((a, b) => a.order - b.order);
+      const ordered = [...n.tasks].sort((a, b) => a.order - b.order);
       const source = ordered.findIndex((x) => x.id === id);
       const destination = ordered.findIndex((x) => x.id === target);
       if (source < 0 || destination < 0) return;
@@ -295,22 +294,44 @@ export default function App() {
   const weekDone = tasks.filter(
     (x) => x.done && x.completedAt && x.completedAt >= D.addDays(today, -7),
   );
-  let projects = w.projects.filter(
-    (p) =>
-      !p.deletedAt &&
-      (filter === "all" ? p.status !== "archived" : p.status === filter),
-  );
-  projects.sort(
-    (a, b) =>
-      Number(b.pinned) - Number(a.pinned) ||
-      (sort === "name"
-        ? a.name.localeCompare(b.name)
-        : sort === "progress"
-          ? D.progress(D.activeTasks(w, b.id)).percent -
-            D.progress(D.activeTasks(w, a.id)).percent
-          : a.order - b.order),
-  );
   const locale = fa ? "fa-IR" : "en-US";
+  const listedProjects = w.projects.filter((p) => !p.deletedAt);
+  const projects = listedProjects.filter((p) => filter === "all" || p.status === filter);
+  const tasksByProject = new Map(projects.map((p) => [p.id, [] as D.Task[]]));
+  for (const task of w.tasks) {
+    if (!task.deletedAt) tasksByProject.get(task.projectId)?.push(task);
+  }
+  const projectProgress = new Map(
+    projects.map((p) => [p.id, D.progress(tasksByProject.get(p.id)!).percent]),
+  );
+  projects.sort((a, b) => {
+    if (sort === "name") return a.name.localeCompare(b.name, locale);
+    if (sort === "progress")
+      return projectProgress.get(b.id)! - projectProgress.get(a.id)! ||
+        a.order - b.order;
+    return a.order - b.order;
+  });
+  const movableProjects = projects.filter((p) => !p.pinned);
+  function reorderProjects(id: string, target: string) {
+    if (sort !== "order" || id === target) return;
+    const source = movableProjects.findIndex((p) => p.id === id);
+    const destination = movableProjects.findIndex((p) => p.id === target);
+    if (source < 0 || destination < 0) return;
+    const moved = [...movableProjects];
+    const [item] = moved.splice(source, 1);
+    moved.splice(destination, 0, item);
+    const slots = new Set(moved.map((p) => p.id));
+    mutate((n) => {
+      let next = 0;
+      const order = new Map(
+        [...n.projects].sort((a, b) => a.order - b.order).map((p, index) => [
+          slots.has(p.id) ? moved[next++].id : p.id,
+          index,
+        ]),
+      );
+      n.projects.forEach((p) => (p.order = order.get(p.id)!));
+    });
+  }
   const num = (n: number) => n.toLocaleString(locale);
   const orderTasks = (list: D.Task[]) =>
     [...list].sort(
@@ -399,7 +420,7 @@ export default function App() {
         draggable={!selecting}
         onDragStart={() => (dragId.current = task.id)}
         onDragOver={(e) => e.preventDefault()}
-        onDrop={() => reorder(dragId.current, task.id, "task")}
+        onDrop={() => reorderTask(dragId.current, task.id)}
       >
         <div className="task-row">
           {selecting ? (
@@ -509,6 +530,7 @@ export default function App() {
                         .find((x) => x.id === task.id)!
                         .subtasks.find((x) => x.id === sub.id)!;
                       found.done = !found.done;
+                      if (found.done) D.finishProjectIfComplete(n, task.projectId);
                     })
                   }
                 />
@@ -529,9 +551,10 @@ export default function App() {
     );
   }
   function projectCard(p: D.Project) {
-    const pt = D.activeTasks(w!, p.id);
-    const pr = D.progress(pt);
-    const pendingTasks = orderTasks(pt.filter((x) => !x.done));
+    const pt = tasksByProject.get(p.id)!;
+    const canMove = sort === "order" && !p.pinned;
+    const dragType = "application/x-nikayar-project";
+    const pendingTasks = p.status === "archived" ? [] : orderTasks(pt.filter((x) => !x.done));
     const lateCount = pendingTasks.filter(
       (x) => x.dueDate && x.dueDate < today,
     ).length;
@@ -542,13 +565,40 @@ export default function App() {
           "project-card " + (p.status === "pending" ? "is-pending" : "")
         }
         style={{ "--project-color": p.color } as React.CSSProperties}
-        draggable
-        onDragStart={() => (dragId.current = p.id)}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={() => reorder(dragId.current, p.id, "project")}
+        onDragOver={(e) => {
+          if (canMove && e.dataTransfer.types.includes(dragType)) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+          }
+        }}
+        onDrop={(e) => {
+          if (!canMove || !e.dataTransfer.types.includes(dragType)) return;
+          e.preventDefault();
+          reorderProjects(e.dataTransfer.getData(dragType), p.id);
+        }}
       >
         <div className="project-card-header">
-          <GripVertical size={18} className="drag-handle" />
+          <button
+            type="button"
+            className="drag-handle project-drag-handle"
+            aria-label={t("reorder") + " " + p.name}
+            title={t("reorder")}
+            disabled={!canMove}
+            draggable={canMove}
+            onDragStart={(e) => {
+              e.dataTransfer.setData(dragType, p.id);
+              e.dataTransfer.effectAllowed = "move";
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+              e.preventDefault();
+              const index = movableProjects.findIndex((item) => item.id === p.id);
+              const target = movableProjects[index + (e.key === "ArrowUp" ? -1 : 1)];
+              if (target) reorderProjects(p.id, target.id);
+            }}
+          >
+            <GripVertical size={18} />
+          </button>
           <span className="project-emoji">{p.emoji}</span>
           <div className="project-heading">
             <button onClick={() => openProject(p.id)}>{p.name}</button>
@@ -558,6 +608,7 @@ export default function App() {
             <IconButton
               label={t(p.pinned ? "unpin" : "pin")}
               className={p.pinned ? "pinned" : ""}
+              aria-pressed={p.pinned}
               onClick={() =>
                 mutate((n) => {
                   n.projects.find((x) => x.id === p.id)!.pinned = !p.pinned;
@@ -588,7 +639,7 @@ export default function App() {
           </div>
         </div>
         <div className="project-progress">
-          <Progress percent={pr.percent} />
+          <Progress percent={projectProgress.get(p.id)!} />
         </div>
         <div className="project-meta">
           <span className="mono">
@@ -632,9 +683,9 @@ export default function App() {
         </div>
         {layout === "cards" ? (
           <>
-            <div className="project-preview">
-              {pendingTasks.length ? (
-                pendingTasks.slice(0, 3).map((task) => (
+            {pendingTasks.length > 0 && (
+              <div className="project-preview">
+                {pendingTasks.slice(0, 3).map((task) => (
                   <div className="preview-task" key={task.id}>
                     <CheckBox
                       checked={false}
@@ -659,11 +710,9 @@ export default function App() {
                       </time>
                     )}
                   </div>
-                ))
-              ) : (
-                <p className="caught-up">{t("caughtUp")}</p>
-              )}
-            </div>
+                ))}
+              </div>
+            )}
             <button className="open-project" onClick={() => openProject(p.id)}>
               {t("open")}
             </button>
@@ -741,7 +790,7 @@ export default function App() {
               </div>
               <strong>{num(summary.percent)}%</strong>
               <span>
-                {num(D.visibleProjects(w).length)} {t("projects")} ·{" "}
+                {num(listedProjects.length)} {t("projects")} ·{" "}
                 {num(outstanding.length)} {t("todo")} · {num(late.length)}{" "}
                 {t("late")} · {num(weekDone.length)} {t("weekDone")}
               </span>

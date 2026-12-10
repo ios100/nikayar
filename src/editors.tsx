@@ -122,6 +122,7 @@ export function TaskEditor({
           <button
             type="button"
             className="project-select"
+            aria-expanded={showProjects}
             onClick={() => setShowProjects(!showProjects)}
           >
             {selected
@@ -147,7 +148,8 @@ export function TaskEditor({
                       )
                     }
                   />
-                  {p.emoji} {p.name}
+                  <span className="project-option-icon" aria-hidden="true">{p.emoji}</span>
+                  <span className="project-option-name" dir="auto">{p.name}</span>
                 </label>
               ))}
             </div>
@@ -184,7 +186,7 @@ export function TaskEditor({
                 {(["feature", "bug", "idea", "maintenance"] as const).map(
                   (k, i) => (
                     <option key={k} value={k}>
-                      {["✨", "🐞", "💡", "🔧"][i]} {t(k)}
+                      {["✨", "🐞", "💡", "🔧"][i]} {t(`${k}Option`)}
                     </option>
                   ),
                 )}
@@ -509,11 +511,21 @@ export function ProjectEditor({
             "🎨",
             "💻",
             "🧠",
+            "📌", "📋", "📝", "📅", "⏰", "🗂️", "📎", "🔖",
+            "🏢", "👥", "🤝", "💬", "📣", "📞", "✉️", "📦",
+            "🛠️", "⚙️", "🔧", "💡", "🔬", "🧪", "📊", "📈",
+            "🔒", "🌐", "📡", "🖥️", "📱", "🎮", "🎬", "🎵",
+            "📷", "🎧", "✏️", "🖌️", "🎓", "🏫", "🧩", "🏆",
+            "🛒", "💳", "🧾", "🏦", "🚚", "🏭", "🔑", "🧹",
+            "🍎", "☕", "🛍️", "🏃", "🏋️", "🧘", "🩺", "💊",
+            "🌿", "🌻", "🐾", "🏔️", "✈️", "🚗", "🚆", "🎁",
+            "🎉", "⭐", "🔥", "⚡", "💎", "✅", "🛡️", "🧭",
           ].map((e) => (
             <button
               type="button"
               key={e}
               className={project.emoji === e ? "selected" : ""}
+              aria-pressed={project.emoji === e}
               onClick={() => update({ emoji: e })}
             >
               {e}
