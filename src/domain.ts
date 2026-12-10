@@ -236,6 +236,12 @@ export function progress(tasks: Task[]) {
   }
   return { total, done, percent: total ? Math.round((done / total) * 100) : 0 };
 }
+export function finishProjectIfComplete(w: Workspace, projectId: string): void {
+  const project = w.projects.find((p) => p.id === projectId);
+  if (project?.status !== "active" || project.deletedAt) return;
+  const { total, done } = progress(w.tasks.filter((t) => t.projectId === projectId));
+  if (total > 0 && done === total) project.status = "finished";
+}
 export function toggleTask(
   w: Workspace,
   id: string,
@@ -273,6 +279,7 @@ export function toggleTask(
       copy.tasks.push(following);
     }
   }
+  if (task.done) finishProjectIfComplete(copy, task.projectId);
   return copy;
 }
 export function saveTask(
@@ -287,6 +294,11 @@ export function saveTask(
   if (editing) {
     const index = copy.tasks.findIndex((t) => t.id === task.id);
     if (index < 0) throw new Error("Task not found");
+    const completedSubtask = task.subtasks.some(
+      (subtask) =>
+        subtask.done &&
+        !copy.tasks[index].subtasks.some((previous) => previous.id === subtask.id && previous.done),
+    );
     copy.tasks[index] = {
       ...structuredClone(task),
       title: task.title.trim(),
@@ -299,6 +311,7 @@ export function saveTask(
       duplicate.subtasks.forEach((s) => (s.id = uid()));
       copy.tasks.push(duplicate);
     }
+    if (completedSubtask) finishProjectIfComplete(copy, projects[0]);
   } else {
     for (const id of projects) {
       if (!copy.projects.some((p) => p.id === id && !p.deletedAt))

@@ -334,6 +334,363 @@ try {
       "Rust command validation, optimistic revision checks, recovery history, and Windows notification dispatch",
     );
   }
+
+  const cardNamed = (name) =>
+    page.locator(".project-card").filter({
+      has: page.getByRole("button", { name, exact: true }),
+    });
+  const cardNames = () =>
+    page.locator(".project-heading > button").allTextContents();
+  async function expectOrder(names) {
+    await page.waitForFunction(
+      (expected) =>
+        Array.from(
+          document.querySelectorAll(".project-heading > button"),
+          (button) => button.textContent,
+        ).join("|") === expected.join("|"),
+      names,
+    );
+    assert.deepEqual(await cardNames(), names);
+  }
+
+  await seed(blank());
+  await page.locator(".empty-state .button.primary").click();
+  modal = page.getByRole("dialog", { name: "پروژهٔ جدید", exact: true });
+  await modal.locator("input").first().fill("آزمون نماد");
+  const palette = modal.locator(".emoji-palette");
+  assert.ok((await palette.getByRole("button").count()) >= 80);
+  const compass = palette.getByRole("button", { name: "🧭", exact: true });
+  await compass.click();
+  assert.equal(await compass.getAttribute("aria-pressed"), "true");
+  await modal.getByRole("button", { name: "ذخیره", exact: true }).click();
+  await waitSave();
+  await page.reload();
+  await cardNamed("آزمون نماد").waitFor();
+  assert.equal(
+    await cardNamed("آزمون نماد").locator(".project-emoji").innerText(),
+    "🧭",
+  );
+  record(
+    "Expanded project symbols support choosing, saving and reloading a new symbol",
+  );
+
+  const board = blank();
+  board.settings.language = "en";
+  const zulu = newProject("Zulu", 0);
+  const bravo = newProject("Bravo", 1);
+  const alpha = newProject("Alpha", 2);
+  const charlie = newProject("Charlie", 3);
+  const trashed = newProject("Trashed", 4);
+  trashed.deletedAt = new Date().toISOString();
+  board.projects = [zulu, bravo, alpha, charlie, trashed];
+  board.tasks = [
+    { ...newTask(zulu.id, "Completed archived work"), done: true },
+    { ...newTask(alpha.id, "Some completed work"), done: true },
+    newTask(alpha.id, "Some open work"),
+  ];
+  await seed(board);
+  const filters = page.getByRole("combobox", { name: "Filter", exact: true });
+  const sorts = page.getByRole("combobox", { name: "Sort", exact: true });
+  await cardNamed("Zulu")
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
+  await expectOrder(["Zulu", "Bravo", "Alpha", "Charlie"]);
+  await filters.selectOption("archived");
+  await expectOrder(["Zulu"]);
+  await filters.selectOption("active");
+  await expectOrder(["Bravo", "Alpha", "Charlie"]);
+  await filters.selectOption("all");
+  assert.equal(await cardNamed("Trashed").count(), 0);
+  assert.equal(
+    await cardNamed("Zulu")
+      .getByRole("progressbar")
+      .getAttribute("aria-valuenow"),
+    "100",
+  );
+  record(
+    "Archiving keeps a project in All projects and shows it in the Archived filter",
+  );
+
+  assert.equal(
+    await page
+      .locator(".project-card")
+      .getByText(/All caught up/)
+      .count(),
+    0,
+  );
+  assert.equal(await cardNamed("Bravo").locator(".project-preview").count(), 0);
+  await page.getByRole("button", { name: "All tasks", exact: true }).click();
+  assert.equal(
+    await page.getByText("Some open work", { exact: true }).count(),
+    1,
+  );
+  assert.equal(
+    await page.getByText("Completed archived work", { exact: true }).count(),
+    0,
+  );
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  record(
+    "Project cards omit the catch-up message while the outstanding view keeps its task rules",
+  );
+
+  const pin = cardNamed("Bravo");
+  const pinPosition = await pin.boundingBox();
+  await pin.getByRole("button", { name: "Pin project", exact: true }).click();
+  assert.deepEqual(await pin.boundingBox(), pinPosition);
+  assert.equal(
+    await pin
+      .getByRole("button", { name: "Unpin project", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  const handle = (name) =>
+    cardNamed(name).getByRole("button", { name: "Reorder project " + name });
+  assert.equal(await handle("Bravo").isDisabled(), true);
+  assert.equal(
+    await handle("Charlie").evaluate((el) => getComputedStyle(el).cursor),
+    "grab",
+  );
+  await handle("Charlie").dragTo(cardNamed("Zulu").locator(".project-heading"));
+  await expectOrder(["Charlie", "Bravo", "Zulu", "Alpha"]);
+  const pinAfterDrag = await pin.boundingBox();
+  assert.equal(pinAfterDrag.x, pinPosition.x);
+  assert.equal(pinAfterDrag.y, pinPosition.y);
+  await sorts.selectOption("name");
+  await expectOrder(["Alpha", "Bravo", "Charlie", "Zulu"]);
+  assert.equal(await handle("Zulu").isDisabled(), true);
+  await sorts.selectOption("order");
+  await expectOrder(["Charlie", "Bravo", "Zulu", "Alpha"]);
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await handle("Alpha").dragTo(
+    cardNamed("Charlie").locator(".project-heading"),
+  );
+  await expectOrder(["Alpha", "Bravo", "Charlie", "Zulu"]);
+  await sorts.selectOption("name");
+  await expectOrder(["Alpha", "Bravo", "Charlie", "Zulu"]);
+  assert.equal(await handle("Zulu").isDisabled(), true);
+  await sorts.selectOption("progress");
+  await expectOrder(["Zulu", "Alpha", "Bravo", "Charlie"]);
+  await sorts.selectOption("order");
+  await expectOrder(["Alpha", "Bravo", "Charlie", "Zulu"]);
+  await waitSave();
+  await page.reload();
+  await expectOrder(["Alpha", "Bravo", "Charlie", "Zulu"]);
+  record(
+    "Pin stays in its manual slot, both layouts drag, and name/progress sorting preserves the saved manual order",
+  );
+
+  const completion = blank();
+  completion.settings.language = "en";
+  const projectToFinish = newProject("Delivery");
+  const pendingProject = { ...newProject("Waiting", 1), status: "pending" };
+  const recurringProject = newProject("Recurring", 2);
+  const editorProject = newProject("Editor", 3);
+  completion.projects = [
+    projectToFinish,
+    pendingProject,
+    recurringProject,
+    editorProject,
+  ];
+  completion.tasks = [
+    newTask(projectToFinish.id, "First delivery task"),
+    newTask(projectToFinish.id, "Last delivery task"),
+    newTask(pendingProject.id, "Waiting task"),
+    {
+      ...newTask(recurringProject.id, "Daily work", dateKey()),
+      repeat: "daily",
+    },
+    {
+      ...newTask(editorProject.id, "Already completed parent"),
+      done: true,
+      subtasks: [
+        {
+          id: uid(),
+          title: "Unchecked step",
+          done: false,
+          dueDate: "",
+          notes: "",
+        },
+      ],
+    },
+  ];
+  await seed(completion);
+  const statusOf = (name) => cardNamed(name).locator(".status-select");
+  const checkCardTask = (projectName, taskTitle) =>
+    cardNamed(projectName)
+      .getByRole("checkbox", { name: "Mark done " + taskTitle, exact: true })
+      .click();
+  await checkCardTask("Delivery", "First delivery task");
+  assert.equal(await statusOf("Delivery").inputValue(), "active");
+  await checkCardTask("Delivery", "Last delivery task");
+  assert.equal(await statusOf("Delivery").inputValue(), "finished");
+  assert.equal(
+    await cardNamed("Delivery")
+      .getByRole("progressbar")
+      .getAttribute("aria-valuenow"),
+    "100",
+  );
+  await checkCardTask("Waiting", "Waiting task");
+  assert.equal(await statusOf("Waiting").inputValue(), "pending");
+  await checkCardTask("Recurring", "Daily work");
+  assert.equal(await statusOf("Recurring").inputValue(), "active");
+  assert.equal(
+    await cardNamed("Recurring")
+      .getByRole("checkbox", { name: "Mark done Daily work" })
+      .count(),
+    1,
+  );
+  await statusOf("Delivery").selectOption("active");
+  await waitSave();
+  await page.reload();
+  await statusOf("Delivery").waitFor();
+  assert.equal(await statusOf("Delivery").inputValue(), "active");
+  await statusOf("Delivery").selectOption("finished");
+  await cardNamed("Delivery")
+    .getByRole("button", { name: "Open", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "New task", exact: true })
+    .last()
+    .click();
+  modal = page.getByRole("dialog", { name: "New task", exact: true });
+  await modal
+    .getByRole("textbox", { name: "What needs doing", exact: true })
+    .fill("Work after completion");
+  await modal.getByRole("button", { name: "Save", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Work after completion", exact: true })
+    .waitFor();
+  await page.locator(".back-button").click();
+  assert.equal(await statusOf("Delivery").inputValue(), "finished");
+  await cardNamed("Editor")
+    .getByRole("button", { name: "Open", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Already completed parent", exact: true })
+    .click();
+  modal = page.getByRole("dialog", { name: "Edit task", exact: true });
+  await modal
+    .getByRole("checkbox", { name: "Unchecked step", exact: true })
+    .click();
+  await modal.getByRole("button", { name: "Save", exact: true }).click();
+  await page.locator(".back-button").click();
+  assert.equal(await statusOf("Editor").inputValue(), "finished");
+  record(
+    "Completion updates only active projects and supports editing status and adding later tasks",
+  );
+
+  if (!native) await page.setViewportSize({ width: 860, height: 900 });
+  for (const language of ["fa", "en"]) {
+    const rtl = language === "fa";
+    const doc = blank();
+    doc.settings.language = language;
+    const first = rtl ? "پروژه اول" : "First project";
+    const second = rtl
+      ? "پروژه دوم با یک عنوان طولانی برای آزمون خوانایی و انتخاب"
+      : "Second project with a long name to check readability";
+    const title = rtl ? "بازبینی کار" : "Review task";
+    doc.projects = [newProject(first, 0), newProject(second, 1)];
+    await seed(doc);
+    await cardNamed(first)
+      .getByRole("button", { name: rtl ? "باز کردن" : "Open", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: rtl ? "کار جدید" : "New task", exact: true })
+      .last()
+      .click();
+    modal = page.getByRole("dialog", {
+      name: rtl ? "کار جدید" : "New task",
+      exact: true,
+    });
+    const picker = modal.locator(".project-select");
+    await picker.click();
+    assert.equal(await picker.getAttribute("aria-expanded"), "true");
+    const option = modal
+      .locator(".project-options label")
+      .filter({ hasText: second });
+    const geometry = await option.evaluate((el) => {
+      const row = el.getBoundingClientRect();
+      const box = el.querySelector("input").getBoundingClientRect();
+      const name = el
+        .querySelector(".project-option-name")
+        .getBoundingClientRect();
+      return {
+        fromRight: row.right - box.right,
+        fromLeft: box.left - row.left,
+        width: box.width,
+        labelInRow: name.left >= row.left && name.right <= row.right,
+      };
+    });
+    assert.equal(geometry.width, 20);
+    assert.ok((rtl ? geometry.fromRight : geometry.fromLeft) <= 16);
+    assert.ok(geometry.labelInRow);
+    await option.getByText(second, { exact: true }).click();
+    assert.equal(await option.getByRole("checkbox").isChecked(), true);
+    assert.ok((await picker.innerText()).includes(second));
+    const types = modal.locator(".editor-form .form-grid select").nth(1);
+    const expected = rtl
+      ? [
+          "امکان جدید یا بهبود",
+          "رفع مشکل",
+          "پیشنهاد برای بررسی",
+          "رسیدگی دوره‌ای",
+        ]
+      : [
+          "New feature / update",
+          "Fix a problem",
+          "Work suggestion",
+          "Routine upkeep",
+        ];
+    assert.deepEqual(
+      (await types.getByRole("option").allTextContents()).map((label) =>
+        label.trim().split(" ").slice(1).join(" "),
+      ),
+      expected,
+    );
+    const clippedOptions = await modal
+      .locator(".task-type-controls select")
+      .evaluateAll((selects) => {
+        const context = document.createElement("canvas").getContext("2d");
+        return selects.flatMap((select) => {
+          const style = getComputedStyle(select);
+          context.font = [style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+          const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+          return Array.from(select.options, (option) => option.text.trim()).filter(
+            (label) => context.measureText(label).width + padding + 20 > select.clientWidth,
+          );
+        });
+      });
+    assert.deepEqual(clippedOptions, [], "Type and priority labels fit at minimum width");
+    await types.selectOption("idea");
+    await modal.locator("input").first().fill(title);
+    await page.screenshot({
+      path: output + "/project-picker-" + language + ".png",
+    });
+    await modal
+      .getByRole("button", { name: rtl ? "ذخیره" : "Save", exact: true })
+      .click();
+    await waitSave();
+    await page.locator(".back-button").click();
+    await cardNamed(second)
+      .getByRole("button", { name: rtl ? "باز کردن" : "Open", exact: true })
+      .click();
+    await page.getByRole("button", { name: title, exact: true }).click();
+    assert.equal(
+      await page
+        .getByRole("dialog")
+        .locator(".editor-form .form-grid select")
+        .nth(1)
+        .inputValue(),
+      "idea",
+    );
+  }
+  record(
+    "The project picker aligns and saves multiple choices in Persian RTL and English LTR",
+  );
+  record(
+    "The four task types use clear bilingual labels and retain their stored values",
+  );
+
   assert.deepEqual(errors, []);
   record("No uncaught JavaScript errors");
   writeFileSync(
