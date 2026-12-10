@@ -176,7 +176,7 @@ export function TaskEditor({
             </select>
           </Field>
           <Field label={t("typePriority")}>
-            <div className="row">
+            <div className="row task-type-controls">
               <select
                 value={task.type}
                 onChange={(e) =>

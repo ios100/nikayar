@@ -579,6 +579,7 @@ try {
     "Completion updates only active projects and supports editing status and adding later tasks",
   );
 
+  if (!native) await page.setViewportSize({ width: 860, height: 900 });
   for (const language of ["fa", "en"]) {
     const rtl = language === "fa";
     const doc = blank();
@@ -635,10 +636,10 @@ try {
           "رسیدگی دوره‌ای",
         ]
       : [
-          "Add or improve a feature",
+          "New feature / update",
           "Fix a problem",
-          "Suggestion for future work",
-          "Routine maintenance",
+          "Work suggestion",
+          "Routine upkeep",
         ];
     assert.deepEqual(
       (await types.getByRole("option").allTextContents()).map((label) =>
@@ -646,6 +647,17 @@ try {
       ),
       expected,
     );
+    const longestTypeFits = await types.evaluate((select) => {
+      const style = getComputedStyle(select);
+      const context = document.createElement("canvas").getContext("2d");
+      context.font = [style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+      const longest = Math.max(
+        ...Array.from(select.options, (option) => context.measureText(option.text.trim()).width),
+      );
+      const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      return longest + padding + 20 <= select.clientWidth;
+    });
+    assert.ok(longestTypeFits, "Task type labels must fit at the minimum Windows width");
     await types.selectOption("idea");
     await modal.locator("input").first().fill(title);
     await page.screenshot({
