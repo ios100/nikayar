@@ -647,17 +647,20 @@ try {
       ),
       expected,
     );
-    const longestTypeFits = await types.evaluate((select) => {
-      const style = getComputedStyle(select);
-      const context = document.createElement("canvas").getContext("2d");
-      context.font = [style.fontWeight, style.fontSize, style.fontFamily].join(" ");
-      const longest = Math.max(
-        ...Array.from(select.options, (option) => context.measureText(option.text.trim()).width),
-      );
-      const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-      return longest + padding + 20 <= select.clientWidth;
-    });
-    assert.ok(longestTypeFits, "Task type labels must fit at the minimum Windows width");
+    const clippedOptions = await modal
+      .locator(".task-type-controls select")
+      .evaluateAll((selects) => {
+        const context = document.createElement("canvas").getContext("2d");
+        return selects.flatMap((select) => {
+          const style = getComputedStyle(select);
+          context.font = [style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+          const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+          return Array.from(select.options, (option) => option.text.trim()).filter(
+            (label) => context.measureText(label).width + padding + 20 > select.clientWidth,
+          );
+        });
+      });
+    assert.deepEqual(clippedOptions, [], "Type and priority labels fit at minimum width");
     await types.selectOption("idea");
     await modal.locator("input").first().fill(title);
     await page.screenshot({
