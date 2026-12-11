@@ -3,7 +3,7 @@
 !include "LogicLib.nsh"
 Name "Nikayar"
 !ifndef VERSION
- !define VERSION "1.0.1"
+ !define VERSION "1.0.2"
 !endif
 !ifndef SOURCE_DIR
  !define SOURCE_DIR ".."
@@ -48,6 +48,7 @@ Section "Nikayar" SEC_MAIN
  SetOutPath "$INSTDIR"
  File /oname=Nikayar.exe "${APP_BINARY}"
  File "${SOURCE_DIR}\README.md"
+ File "${SOURCE_DIR}\CHANGELOG.md"
  File "${SOURCE_DIR}\docs\USER_GUIDE.fa.md"
  File "${SOURCE_DIR}\LICENSE"
  File "${SOURCE_DIR}\THIRD_PARTY_NOTICES.md"
@@ -76,6 +77,7 @@ Section "Uninstall"
  ; Preserve all user-created workspaces, backups, and WebView profiles.
  Delete "$INSTDIR\Nikayar.exe"
  Delete "$INSTDIR\README.md"
+ Delete "$INSTDIR\CHANGELOG.md"
  Delete "$INSTDIR\USER_GUIDE.fa.md"
  Delete "$INSTDIR\LICENSE"
  Delete "$INSTDIR\THIRD_PARTY_NOTICES.md"

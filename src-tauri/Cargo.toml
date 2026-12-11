@@ -1,6 +1,6 @@
 [package]
 name = "nikayar"
-version = "1.0.1"
+version = "1.0.2"
 description = "Nikayar bilingual project and task manager"
 authors = ["Mehdi Karami <solar_mehdi@yahoo.con>"]
 edition = "2021"

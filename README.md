@@ -26,12 +26,13 @@ Persian and English are first-class interfaces. Switching language changes readi
 
 | Area       | Included                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Projects   | Cards/list views, progress bars, custom icon and color, pinning, ordering, active/pending/finished/archive states         |
+| Projects   | Cards/list views, drag ordering, pinning in place, project icons/colors, progress and automatic completion of active projects |
 | Tasks      | Independent copies across multiple projects, type, priority, notes, tags, subtasks and bulk actions                       |
 | Planning   | Global overdue/today/next-seven-days/later/undated lists; calendar entries for tasks, appointments, events and occasions  |
 | Calendars  | Persian/Jalali by default in Persian; Gregorian by default in English; selectable first day of week                       |
 | Reminders  | Windows notifications, three embedded sounds, multiple advance offsets, repeat count/interval and per-entry overrides     |
-| Recurrence | Daily, weekly, monthly and yearly; configurable interval; the next occurrence is created when you complete a task         |
+| Scheduling | Multiple manual due dates or selected weekdays in a Jalali date range, with a preview and independent tasks per date      |
+| Profile    | Local display name and photo, optional startup password and a greeting beside Search                                      |
 | Reuse      | Save a project's task list as a template and start an independent project from it                                         |
 | Data       | SQLite transactions, revision checks, 100 saved recovery revisions, daily JSON backup, JSON import/export and recycle bin |
 | Export     | Outstanding project work as Markdown checklists; all tasks as CSV                                                         |
@@ -41,7 +42,7 @@ Persian and English are first-class interfaces. Switching language changes readi
 
 ## Download and run
 
-Windows x64 installation and portable packages are published under **Releases**.
+Windows x64 installer, portable and source packages are available from the [latest release](https://github.com/ios100/nikayar/releases/latest).
 
 1. Download the installer or portable ZIP and extract it into a folder of your choice.
 2. Installer: run `Install-Nikayar.cmd` and choose your installation folder on any drive. Portable: run `Nikayar.exe` inside the extracted folder; installation is not required.
@@ -129,7 +130,7 @@ For a bug report, include your application version, Windows version, language, t
 
 **نیکایار** نرم‌افزار مدیریت پروژه، کار و برنامهٔ روزانه برای ویندوز است؛ با رابط فارسی راست‌چین و انگلیسی چپ‌چین، تقویم شمسی و میلادی، پوستهٔ روشن و تیره و یادآوری صوتی ویندوز.
 
-می‌توانید یک کار را هم‌زمان در چند پروژه به‌صورت مستقل بسازید، برای آن زیرکار تعریف کنید، کار تکرارشونده داشته باشید و همهٔ موعدها را یک‌جا ببینید. در تقویم هم کار، رویداد، مناسبت و قرار ثبت می‌شود. زمان یادآوری را برحسب روز، ساعت یا دقیقه قبل انتخاب کنید و تعداد و فاصلهٔ تکرار را تنظیم کنید.
+می‌توانید برای یک کار چند سررسید دستی ثبت کنید یا روزهای هفته و بازهٔ شمسی را برای برنامهٔ هفتگی انتخاب کنید. پیش‌نمایش، تاریخ‌های هر نوبت را پیش از ذخیره نشان می‌دهد. هر نوبت در هر پروژه کار مستقلی است و با تکمیل آن، یادآوری‌های همان کار متوقف می‌شوند. در تنظیمات ← پروفایل نیز می‌توانید نام، عکس و رمز ورود به برنامه تعیین کنید.
 
 محل معمول ذخیرهٔ داده‌ها پوشهٔ `data` کنار فایل اجرایی است؛ اگر این محل قابل‌نوشتن نباشد، پوشهٔ دادهٔ حساب ویندوز استفاده می‌شود. مسیر فعال در تنظیمات ← داده‌ها قابل مشاهده است. نصب یا اجرای پرتابل به درایو مشخصی محدود نیست. نسخهٔ پرتابل همراه با موتور نمایش ارائه می‌شود و به نصب پیش‌نیاز نیاز ندارد. برای همگام‌سازی چند دستگاه، سرویس اختصاصی همراه سورس را روی یک سرور HTTPS راه‌اندازی کنید. [راهنمای کامل فارسی](docs/USER_GUIDE.fa.md) شامل نصب، تنظیمات، پشتیبان‌گیری، تقویم و یادآورهاست.
 

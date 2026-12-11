@@ -23,13 +23,13 @@ const [a, b] = pages;
 const errors = [];
 pages.forEach((p) => p.on("pageerror", (e) => errors.push(String(e))));
 async function seed(page, w) {
+  await page.addInitScript((doc) => {
+    if (!localStorage.getItem("nikayar-preview")) {
+      localStorage.setItem("nikayar-preview", JSON.stringify(doc));
+    }
+  }, w);
   await page.goto("http://127.0.0.1:1420");
-  await page.evaluate(
-    (doc) => localStorage.setItem("nikayar-preview", JSON.stringify(doc)),
-    w,
-  );
-  await page.reload();
-  await page.waitForSelector(".app-shell");
+  await page.getByRole("button", { name: "Settings", exact: true }).waitFor();
 }
 async function account(page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();

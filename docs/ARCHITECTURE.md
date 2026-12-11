@@ -37,8 +37,8 @@ An item with no explicit time is scheduled at 09:00. A nonexistent local time du
 - A task belongs to exactly one existing project; multi-project creation creates copies.
 - A parent task and each subtask contribute one progress unit.
 - Completing a parent completes its subtasks. A subtask alone does not complete its parent.
-- Completing a recurring task creates one future, incomplete occurrence. An existing incomplete occurrence in the same series prevents duplication when an earlier occurrence is toggled again.
-- Recurring date calculations skip elapsed occurrences and clamp short months. A series anchor preserves the original intended day across a short month.
+- Manual dates and weekly Jalali ranges are expanded at creation time. The weekly preview and save operation use the same inclusive date list. Each date and project pair has a separate task and subtask IDs.
+- Completing a task updates that task and its subtasks in place. The reminder worker excludes completed tasks.
 - Deleted or archived projects are excluded from the working task views and reminder worker.
 
 ## Desktop persistence
@@ -50,6 +50,7 @@ SQLite tables:
 | `workspace`        | Current JSON document, monotonically increasing revision, UTC update time; a single row with ID 1 |
 | `history`          | Up to 100 previous workspace documents, indexed by revision                                       |
 | `notification_log` | Persistent unique occurrence keys and dispatch timestamps                                         |
+| `profile`          | One local display name, optional photo and optional salted password hash                           |
 
 The document is stored as a snapshot rather than normalized project/task rows. This keeps backup, undo and cross-device transfer atomic and makes version-one migrations straightforward. The tradeoff is whole-document write cost; version one limits a workspace to 10,000 projects, 100,000 tasks and a 32 MB backup. Larger multi-user workloads would need a different storage and merge model.
 
@@ -65,7 +66,11 @@ Each task inherits the workspace reminder or supplies its own configuration: ena
 
 The worker reads the latest database snapshot every ten seconds. It selects scheduled instants in the last 120 seconds. Before sending, it inserts a unique key `(task ID, date, time, offset, repeat index)`. Duplicate inserts are ignored. Dispatch errors remove the key for retry within the active window. Successful dispatches remain recorded across restarts.
 
-The worker lives in Rust, so changing views, hiding the window or using the tray does not stop it. It requires the process and computer to be running. Windows policies may suppress notification display. The application uses a registered current-user sender identity, direct WinRT toast delivery and embedded WAV sounds through WinMM. Toast audio is silenced so the selected custom sound is played once. Clicking a visible toast opens the app.
+The worker lives in Rust, so changing views, hiding the window or using the tray does not stop it. It requires the process and computer to be running and waits for unlock when an app password is set. Windows policies may suppress notification display. The application uses a registered current-user sender identity, direct WinRT toast delivery and embedded WAV sounds through WinMM. Toast audio is silenced so the selected custom sound is played once. Clicking a visible toast opens the app.
+
+## Local profile and startup lock
+
+The local profile is stored in its own SQLite table and stays outside the workspace document used by JSON backups and sync. The optional app password uses salted PBKDF2-HMAC-SHA256. At process startup a profile with a password requires authentication before workspace commands and reminders are enabled. Password changes require the current password. The lock controls app access while the SQLite workspace and JSON backups use their existing unencrypted format.
 
 ## Synchronization
 

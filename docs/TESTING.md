@@ -1,5 +1,23 @@
 # Verification
 
+## Release 1.0.2
+
+Verified on Windows x64 on **2026-12-12**.
+
+| Layer | Passed | Coverage added in this release |
+| --- | ---: | --- |
+| Domain | 20 | No duplicate on completion, independent manual dates, weekly Jalali ranges, Nowruz and leap years, workspace capacity |
+| Rust | 5 | Local profile password, startup lock and password changes, plus workspace and reminder checks |
+| Sync API | 4 | Authentication, isolation, validation and revision conflicts |
+| Browser UI | 25 | Project ordering, archive filtering, profile, manual dates and weekly scheduling |
+| Packaged native UI | 25 | Windows WebView, SQLite persistence and the same project and scheduling flows |
+| Two-device sync UI | 4 | Upload/download, conflict resolution, backups and sign-out |
+| Native reminders | 3 | Due-time dispatch, duplicate suppression and WinRT delivery |
+
+The packaged portable application also passed a full process restart with the app password set. The previous password was rejected and the new password unlocked the saved workspace. See the `release-verification.json` and `SHA256SUMS.txt` assets for package checks and digests.
+
+## Release 1.0.1
+
 Verification date: **2026-11-29**. Target: Windows x64, Rust/Tauri desktop, local SQLite and the optional self-hosted sync server.
 
 | Layer | Coverage | Result |

@@ -39,7 +39,7 @@ if __name__ == "__main__":
         shutil.copy2(target / "release/nikayar.exe", portable / "Nikayar.exe")
         shutil.copytree(runtime, portable / "runtime", dirs_exist_ok=True)
         shutil.copytree(source / "docs", portable / "docs", dirs_exist_ok=True, ignore=shutil.ignore_patterns("PHASES.md", "TESTING.md", "reports"))
-        for name in ["README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_LICENSES.txt"]:
+        for name in ["README.md", "CHANGELOG.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_LICENSES.txt"]:
             shutil.copy2(source / name, portable / name)
         (portable / "Start-Nikayar.cmd").write_text('@echo off\nstart "" "%~dp0Nikayar.exe"\n', encoding="ascii")
         archive(portable, releases / f"Nikayar-{version}-Portable.zip", portable.name)
@@ -49,6 +49,7 @@ if __name__ == "__main__":
         setup_name = f"Nikayar-{version}-Setup.exe"
         shutil.copy2(releases / setup_name, installer / setup_name)
         shutil.copy2(source / "README.md", installer / "README.md")
+        shutil.copy2(source / "CHANGELOG.md", installer / "CHANGELOG.md")
         shutil.copy2(source / "docs/USER_GUIDE.fa.md", installer / "USER_GUIDE.fa.md")
         (installer / "Install-Nikayar.cmd").write_text(f'@echo off\nstart "" /wait "%~dp0{setup_name}" %*\n', encoding="ascii")
         archive(installer, releases / f"Nikayar-{version}-Installer.zip", installer.name)
