@@ -6,5 +6,5 @@ import "@fontsource-variable/noto-naskh-arabic";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/roboto";
 import "./styles.css";
-import App from "./App";
-createRoot(document.getElementById("root")!).render(<App />);
+import ProfileGate from "./ProfileGate";
+createRoot(document.getElementById("root")!).render(<ProfileGate />);

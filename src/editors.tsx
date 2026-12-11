@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Plus, Trash2, Bell, StickyNote } from "lucide-react";
 import {
   Task,
+  TaskSchedule,
   Project,
   Workspace,
   Reminder,
@@ -22,6 +23,45 @@ import {
   ReminderFields,
   CheckBox,
 } from "./components";
+
+function TaskScheduleFields({
+  schedule,
+  onChange,
+  settings,
+  t,
+}: {
+  schedule: TaskSchedule;
+  onChange: (patch: Partial<TaskSchedule>) => void;
+  settings: Workspace["settings"];
+  t: T;
+}) {
+  return (
+    <div className="form-grid date-row">
+      <Field label={t("dueDate")}>
+        <DatePicker
+          value={schedule.dueDate}
+          onChange={(dueDate) => onChange({ dueDate })}
+          settings={settings}
+          t={t}
+        />
+      </Field>
+      <Field label={t("dueTime")}>
+        <input
+          type="time"
+          value={schedule.dueTime}
+          onChange={(e) => onChange({ dueTime: e.target.value })}
+        />
+      </Field>
+      <Field label={t("endTime")}>
+        <input
+          type="time"
+          value={schedule.endTime}
+          onChange={(e) => onChange({ endTime: e.target.value })}
+        />
+      </Field>
+    </div>
+  );
+}
 
 export function TaskEditor({
   workspace,
@@ -55,10 +95,18 @@ export function TaskEditor({
   const [tagsText, setTagsText] = useState(task.tags.join(", "));
   const [error, setError] = useState("");
   const [showProjects, setShowProjects] = useState(false);
+  const [extraSchedules, setExtraSchedules] = useState<(TaskSchedule & { id: string })[]>([]);
   const update = (patch: Partial<Task>) =>
     setTask((prev) => ({ ...prev, ...patch }));
   const submit = () => {
     try {
+      if (
+        extraSchedules.length &&
+        (!task.dueDate || extraSchedules.some((row) => !row.dueDate))
+      ) {
+        setError(t("eachScheduleDate"));
+        return;
+      }
       if (task.repeat !== "none" && !task.dueDate) {
         setError(t("dueDate") + " · " + t("required"));
         return;
@@ -76,11 +124,14 @@ export function TaskEditor({
           },
           selected,
           !!initial,
+          extraSchedules,
         ),
       );
       onClose();
     } catch (e) {
-      setError(t("invalid"));
+      setError(t(e instanceof Error && e.message === "Duplicate schedules"
+        ? "duplicateSchedules"
+        : "invalid"));
     }
   };
   return (
@@ -206,29 +257,47 @@ export function TaskEditor({
             </div>
           </Field>
         </div>
-        <div className="form-grid date-row">
-          <Field label={t("dueDate")}>
-            <DatePicker
-              value={task.dueDate}
-              onChange={(dueDate) => update({ dueDate })}
-              settings={workspace.settings}
-              t={t}
-            />
-          </Field>
-          <Field label={t("dueTime")}>
-            <input
-              type="time"
-              value={task.dueTime}
-              onChange={(e) => update({ dueTime: e.target.value })}
-            />
-          </Field>
-          <Field label={t("endTime")}>
-            <input
-              type="time"
-              value={task.endTime}
-              onChange={(e) => update({ endTime: e.target.value })}
-            />
-          </Field>
+        <div className="task-schedules">
+          <TaskScheduleFields
+            schedule={task}
+            onChange={update}
+            settings={workspace.settings}
+            t={t}
+          />
+          {extraSchedules.map((row) => (
+            <div className="task-schedule-extra" key={row.id}>
+              <TaskScheduleFields
+                schedule={row}
+                onChange={(patch) => setExtraSchedules((rows) => rows.map((item) =>
+                  item.id === row.id ? { ...item, ...patch } : item,
+                ))}
+                settings={workspace.settings}
+                t={t}
+              />
+              <IconButton
+                label={t("removeSchedule")}
+                onClick={() => setExtraSchedules((rows) =>
+                  rows.filter((item) => item.id !== row.id),
+                )}
+              >
+                <Trash2 size={18} />
+              </IconButton>
+            </div>
+          ))}
+          {!initial && (
+            <div className="task-schedule-actions">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setExtraSchedules((rows) => [...rows, {
+                  id: uid(), dueDate: "", dueTime: "", endTime: "",
+                }])}
+              >
+                <Plus size={16} /> {t("addSchedule")}
+              </button>
+              {extraSchedules.length > 0 && <small>{t("independentSchedule")}</small>}
+            </div>
+          )}
         </div>
         <div className="form-grid">
           <Field label={t("repeat")}>

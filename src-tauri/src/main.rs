@@ -4,8 +4,18 @@ use chrono::{NaiveDateTime, TimeZone};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{fs, path::PathBuf, sync::Mutex, time::Duration};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    time::Duration,
+};
 use tauri::{Manager, State};
+
+mod profile;
 
 fn show_notification(app: &tauri::AppHandle, title: &str, body: &str) -> Result<(), String> {
     let handle = app.clone();
@@ -25,7 +35,8 @@ fn show_notification(app: &tauri::AppHandle, title: &str, body: &str) -> Result<
         .map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn notification_history_count() -> Result<u32, String> {
+fn notification_history_count(db: State<Database>) -> Result<u32, String> {
+    db.require_unlocked()?;
     let history = windows::UI::Notifications::ToastNotificationManager::History()
         .map_err(|e| e.to_string())?;
     history
@@ -139,34 +150,50 @@ fn reminder_ticks(document: &Value, now: i64) -> Vec<(String, String, String, St
 }
 fn start_reminders(app: tauri::AppHandle) {
     std::thread::spawn(move || loop {
-        let db = app.state::<Database>();
-        if let Ok(snapshot) = read(&db) {
-            if let Some(document) = snapshot.document {
-                for (key, title, body, sound) in
-                    reminder_ticks(&document, chrono::Utc::now().timestamp())
-                {
-                    if let Ok(conn) = db.conn.lock() {
-                        let inserted=conn.execute("INSERT OR IGNORE INTO notification_log(key,created_at) VALUES(?1,?2)",params![key,chrono::Utc::now().timestamp()]).unwrap_or(0);
-                        drop(conn);
-                        if inserted > 0 {
-                            if show_notification(&app, &title, &body).is_ok() {
-                                play_sound(&db.directory, &sound);
-                            } else if let Ok(conn) = db.conn.lock() {
-                                let _ = conn
-                                    .execute("DELETE FROM notification_log WHERE key=?1", [&key]);
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        let _ = dispatch_reminders(&app, &app.state::<Database>());
         std::thread::sleep(Duration::from_secs(10));
     });
+}
+
+fn dispatch_reminders(app: &tauri::AppHandle, db: &Database) -> Result<(), String> {
+    db.require_unlocked()?;
+    // Keep completion writes and reminder dispatch ordered against the same snapshot.
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let Some(document) = read_snapshot(&conn, &db.directory)?.document else {
+        return Ok(());
+    };
+    let now = chrono::Utc::now().timestamp();
+    for (key, title, body, sound) in reminder_ticks(&document, now) {
+        let inserted = conn
+            .execute(
+                "INSERT OR IGNORE INTO notification_log(key,created_at) VALUES(?1,?2)",
+                params![key, now],
+            )
+            .map_err(|e| e.to_string())?;
+        if inserted > 0 {
+            if show_notification(app, &title, &body).is_ok() {
+                play_sound(&db.directory, &sound);
+            } else {
+                let _ = conn.execute("DELETE FROM notification_log WHERE key=?1", [&key]);
+            }
+        }
+    }
+    Ok(())
 }
 
 struct Database {
     conn: Mutex<Connection>,
     directory: PathBuf,
+    unlocked: AtomicBool,
+}
+impl Database {
+    fn require_unlocked(&self) -> Result<(), String> {
+        if self.unlocked.load(Ordering::Acquire) {
+            Ok(())
+        } else {
+            Err("locked".into())
+        }
+    }
 }
 #[derive(Serialize)]
 struct Snapshot {
@@ -233,13 +260,19 @@ fn open_database(directory: &std::path::Path) -> Result<Database, String> {
     if check != "ok" {
         return Err(format!("SQLite integrity check: {check}"));
     }
+    let unlocked = profile::initialize(&conn)?;
     Ok(Database {
         conn: Mutex::new(conn),
         directory: directory.to_path_buf(),
+        unlocked: AtomicBool::new(unlocked),
     })
 }
 fn read(db: &Database) -> Result<Snapshot, String> {
+    db.require_unlocked()?;
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    read_snapshot(&conn, &db.directory)
+}
+fn read_snapshot(conn: &Connection, directory: &std::path::Path) -> Result<Snapshot, String> {
     let row = conn.query_row(
         "SELECT revision,document FROM workspace WHERE id=1",
         [],
@@ -249,17 +282,18 @@ fn read(db: &Database) -> Result<Snapshot, String> {
         Ok((revision, json)) => Ok(Snapshot {
             revision,
             document: Some(serde_json::from_str(&json).map_err(|e| e.to_string())?),
-            directory: db.directory.display().to_string(),
+            directory: directory.display().to_string(),
         }),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(Snapshot {
             revision: 0,
             document: None,
-            directory: db.directory.display().to_string(),
+            directory: directory.display().to_string(),
         }),
         Err(e) => Err(e.to_string()),
     }
 }
 fn write(db: &Database, document: Value, expected_revision: i64) -> Result<i64, String> {
+    db.require_unlocked()?;
     validate(&document)?;
     let mut conn = db.conn.lock().map_err(|e| e.to_string())?;
     let tx = conn
@@ -307,7 +341,13 @@ fn save_workspace(
     write(&db, document, expected_revision)
 }
 #[tauri::command]
-async fn export_file(content: String, name: String, extension: String) -> Result<bool, String> {
+async fn export_file(
+    db: State<'_, Database>,
+    content: String,
+    name: String,
+    extension: String,
+) -> Result<bool, String> {
+    db.require_unlocked()?;
     if content.len() > 40 * 1024 * 1024 || !["json", "md", "csv"].contains(&extension.as_str()) {
         return Err("Invalid export".into());
     }
@@ -324,7 +364,8 @@ async fn export_file(content: String, name: String, extension: String) -> Result
     }
 }
 #[tauri::command]
-async fn import_file() -> Result<Option<Value>, String> {
+async fn import_file(db: State<'_, Database>) -> Result<Option<Value>, String> {
+    db.require_unlocked()?;
     if let Some(file) = rfd::AsyncFileDialog::new()
         .add_filter("Nikayar backup", &["json"])
         .pick_file()
@@ -344,6 +385,7 @@ async fn import_file() -> Result<Option<Value>, String> {
 }
 #[tauri::command]
 fn open_data_folder(db: State<Database>) -> Result<(), String> {
+    db.require_unlocked()?;
     std::process::Command::new("explorer.exe")
         .arg(&db.directory)
         .spawn()
@@ -358,12 +400,14 @@ fn notify(
     body: String,
     sound: Option<String>,
 ) -> Result<(), String> {
+    db.require_unlocked()?;
     show_notification(&app, &title, &body)?;
     play_sound(&db.directory, &sound.unwrap_or("chime".into()));
     Ok(())
 }
 #[tauri::command]
 fn recover_history(db: State<Database>) -> Result<Vec<Value>, String> {
+    db.require_unlocked()?;
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut statement = conn
         .prepare("SELECT revision,created_at FROM history ORDER BY revision DESC LIMIT 20")
@@ -378,6 +422,7 @@ fn recover_history(db: State<Database>) -> Result<Vec<Value>, String> {
 }
 #[tauri::command]
 fn load_history(db: State<Database>, revision: i64) -> Result<Value, String> {
+    db.require_unlocked()?;
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let json: String = conn
         .query_row(
@@ -401,7 +446,11 @@ struct NetworkResponse {
     body: Value,
 }
 #[tauri::command]
-async fn sync_request(request: NetworkRequest) -> Result<NetworkResponse, String> {
+async fn sync_request(
+    db: State<'_, Database>,
+    request: NetworkRequest,
+) -> Result<NetworkResponse, String> {
+    db.require_unlocked()?;
     tauri::async_runtime::spawn_blocking(move || {
         let url = reqwest::Url::parse(&request.url).map_err(|e| e.to_string())?;
         if url.scheme() != "https"
@@ -604,6 +653,9 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            profile::load_profile,
+            profile::unlock_profile,
+            profile::save_profile,
             load_workspace,
             save_workspace,
             export_file,
@@ -647,8 +699,13 @@ mod tests {
         assert_eq!(reminder_ticks(&d, at).len(), 1);
         assert_eq!(reminder_ticks(&d, at + 900).len(), 1);
         assert_eq!(reminder_ticks(&d, at + 400).len(), 0);
-        d["tasks"][0]["done"] = Value::Bool(true);
-        assert!(reminder_ticks(&d, at).is_empty());
+        for repeat in ["daily", "weekly", "monthly", "yearly"] {
+            d["tasks"][0]["repeat"] = Value::from(repeat);
+            d["tasks"][0]["done"] = Value::Bool(true);
+            for offset in [0, 900, 3600, 4500] {
+                assert!(reminder_ticks(&d, at + offset).is_empty());
+            }
+        }
     }
     #[test]
     fn portable_data_selection_uses_unicode_path_and_fallback() {

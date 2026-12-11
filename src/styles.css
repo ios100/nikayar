@@ -306,6 +306,32 @@ button:hover {
   align-items: center;
   padding-top: 10px;
 }
+.header-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.profile-welcome {
+  max-width: min(230px, 22vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.profile-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--muted);
+}
+.profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .header-pair {
   display: flex;
   align-items: center;
@@ -1572,6 +1598,94 @@ button:hover {
 .loading-screen p {
   max-width: 700px;
   overflow-wrap: anywhere;
+}
+.profile-gate {
+  padding: 20px;
+}
+.profile-lock {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 400px);
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+}
+.profile-lock h1 {
+  font-size: 25px;
+}
+.profile-lock-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--primary);
+  color: white;
+}
+.profile-error {
+  color: var(--danger);
+}
+.profile-form {
+  display: grid;
+  gap: 16px;
+  padding-top: 16px;
+}
+.profile-form .field, .profile-lock .field, .task-schedules .field {
+  margin-bottom: 0;
+}
+.profile-photo-picker, .profile-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.profile-photo-picker .profile-avatar {
+  width: 62px;
+  height: 62px;
+}
+.profile-photo-picker label {
+  position: relative;
+  overflow: hidden;
+}
+.profile-photo-picker label:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.profile-photo-picker input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.task-schedules {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.task-schedule-extra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+}
+.task-schedule-extra .icon-button {
+  margin-bottom: 6px;
+}
+.task-schedule-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.task-schedule-actions .button {
+  min-width: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+.task-schedule-actions small {
+  color: var(--muted);
 }
 .calendar-layout {
   display: grid;

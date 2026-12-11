@@ -1,4 +1,5 @@
 import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -532,12 +533,12 @@ try {
   await checkCardTask("Waiting", "Waiting task");
   assert.equal(await statusOf("Waiting").inputValue(), "pending");
   await checkCardTask("Recurring", "Daily work");
-  assert.equal(await statusOf("Recurring").inputValue(), "active");
+  assert.equal(await statusOf("Recurring").inputValue(), "finished");
   assert.equal(
     await cardNamed("Recurring")
       .getByRole("checkbox", { name: "Mark done Daily work" })
       .count(),
-    1,
+    0,
   );
   await statusOf("Delivery").selectOption("active");
   await waitSave();
@@ -690,6 +691,123 @@ try {
   record(
     "The four task types use clear bilingual labels and retain their stored values",
   );
+
+  const scheduled = blank();
+  scheduled.settings.language = "en";
+  const scheduleProject = newProject("Scheduled work");
+  scheduled.projects.push(scheduleProject);
+  await seed(scheduled);
+  await cardNamed(scheduleProject.name).getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByRole("button", { name: "New task", exact: true }).last().click();
+  modal = page.getByRole("dialog", { name: "New task", exact: true });
+  await modal.getByRole("textbox", { name: "What needs doing", exact: true }).fill("Prepare report");
+  const addSchedule = modal.getByRole("button", { name: "Add due date", exact: true });
+  const dateRows = modal.locator(".date-row");
+  const today = dateKey();
+  await addSchedule.click();
+  await modal.getByRole("button", { name: "Save", exact: true }).click();
+  await modal.getByText("Choose a due date for each row.").waitFor();
+  await addSchedule.click();
+  await modal.getByRole("button", { name: "Remove due date", exact: true }).last().click();
+  assert.equal(await dateRows.count(), 2);
+  async function fillSchedule(index, date, start, end) {
+    const row = dateRows.nth(index);
+    await row.getByRole("button", { name: "Pick a date", exact: true }).click();
+    const calendar = page.getByRole("dialog", { name: "Pick a date", exact: true });
+    await calendar.locator('input[type="date"]').fill(date);
+    await calendar.getByRole("button", { name: "Done", exact: true }).click();
+    await row.locator('input[type="time"]').first().fill(start);
+    await row.locator('input[type="time"]').last().fill(end);
+  }
+  const following = addDays(today, 7);
+  await fillSchedule(0, today, "09:00", "10:00");
+  await fillSchedule(1, today, "09:00", "10:00");
+  await modal.getByRole("button", { name: "Save", exact: true }).click();
+  await modal.getByText("This date and time are already listed.").waitFor();
+  await fillSchedule(1, following, "11:00", "12:00");
+  await page.screenshot({ path: output + "/manual-task-dates.png" });
+  await modal.getByRole("button", { name: "Save", exact: true }).click();
+  const taskChecks = page.getByRole("checkbox", { name: "Mark done Prepare report", exact: true });
+  await taskChecks.first().click();
+  await waitSave();
+  await page.reload();
+  await page.locator(".app-shell").waitFor();
+  const savedTasks = await page.evaluate(async (native) => (native
+    ? (await window.__TAURI_INTERNALS__.invoke("load_workspace")).document
+    : JSON.parse(localStorage.getItem("nikayar-preview"))).tasks, native);
+  assert.deepEqual(savedTasks.map(({ dueDate, dueTime, endTime, done }) => [dueDate, dueTime, endTime, done]), [
+    [today, "09:00", "10:00", true],
+    [following, "11:00", "12:00", false],
+  ]);
+  record("Manual due dates validate and persist independently with start and end times");
+
+  const profileSettings = async () => {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const panel = page.getByRole("dialog", { name: "Settings", exact: true });
+    await panel.getByRole("button", { name: "Profile", exact: true }).click();
+    return panel;
+  };
+  const profilePanel = await profileSettings();
+  await profilePanel.getByLabel("Display name", { exact: true }).fill("Mehdi");
+  await profilePanel.getByLabel("Profile photo", { exact: true }).setInputFiles(
+    fileURLToPath(new URL("../src-tauri/icons/icon.png", import.meta.url)),
+  );
+  await profilePanel.locator(".profile-avatar img").waitFor();
+  await profilePanel.getByLabel("New app password", { exact: true }).fill("test-password-1");
+  await profilePanel.getByLabel("Confirm new app password", { exact: true }).fill("different-password");
+  await profilePanel.getByRole("button", { name: "Save profile", exact: true }).click();
+  await profilePanel.getByText("The new passwords do not match.").waitFor();
+  await profilePanel.getByLabel("Confirm new app password", { exact: true }).fill("test-password-1");
+  await profilePanel.getByRole("button", { name: "Save profile", exact: true }).click();
+  await profilePanel.getByText("Profile saved", { exact: true }).waitFor();
+  await page.screenshot({ path: output + "/profile-settings.png" });
+  await profilePanel.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByText("Welcome to Nikayar, Mehdi", { exact: true }).waitFor();
+  const headerAvatar = await page.locator(".header-profile .profile-avatar").boundingBox();
+  const search = await page.locator(".search-button").boundingBox();
+  assert.equal(headerAvatar.width, search.width);
+  assert.equal(headerAvatar.height, search.height);
+  assert.equal(await page.locator(".header-profile .profile-avatar").evaluate((avatar) => getComputedStyle(avatar).borderRadius), "50%");
+  assert.ok(headerAvatar.x + headerAvatar.width <= search.x);
+
+  const verifyUnlock = async (rejected, accepted) => {
+    await page.reload();
+    await page.getByRole("heading", { name: "Unlock Nikayar", exact: true }).waitFor();
+    await page.keyboard.press("Control+k");
+    assert.equal(await page.locator(".app-shell, .header-profile, .search-input").count(), 0);
+    const password = page.getByLabel("App password", { exact: true });
+    await password.fill(rejected);
+    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    await page.getByText("The app password is incorrect.", { exact: true }).waitFor();
+    assert.equal(await page.locator(".app-shell").count(), 0);
+    await password.fill(accepted);
+    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    await page.getByText("Welcome to Nikayar, Mehdi", { exact: true }).waitFor();
+  };
+  if (!native) await verifyUnlock("wrong-password", "test-password-1");
+  const changePanel = await profileSettings();
+  await changePanel.getByLabel("New app password", { exact: true }).fill("test-password-2");
+  await changePanel.getByLabel("Confirm new app password", { exact: true }).fill("test-password-2");
+  const currentPassword = changePanel.getByLabel("Current app password", { exact: true });
+  await currentPassword.fill("wrong-password");
+  await changePanel.getByRole("button", { name: "Save profile", exact: true }).click();
+  await changePanel.getByText("The app password is incorrect.", { exact: true }).waitFor();
+  await currentPassword.fill("test-password-1");
+  await changePanel.getByRole("button", { name: "Save profile", exact: true }).click();
+  await changePanel.getByText("Profile saved", { exact: true }).waitFor();
+  await changePanel.getByRole("button", { name: "Done", exact: true }).click();
+  if (!native) await verifyUnlock("test-password-1", "test-password-2");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "فارسی", exact: true }).click();
+  await page.getByRole("dialog", { name: "تنظیمات", exact: true })
+    .getByRole("button", { name: "انجام‌شده", exact: true }).click();
+  await page.getByText("کاربر Mehdi به نرم‌افزار خوش آمدید", { exact: true }).waitFor();
+  const rtlAvatar = await page.locator(".header-profile .profile-avatar").boundingBox();
+  const rtlSearch = await page.locator(".search-button").boundingBox();
+  assert.ok(rtlSearch.x + rtlSearch.width <= rtlAvatar.x);
+  await page.screenshot({ path: output + "/profile-header-rtl.png" });
+  record("Local profile saves and shows a round avatar, validates passwords, and changes the app password");
+  if (!native) record("Password prompt prevents workspace rendering and rejects the previous or wrong password");
 
   assert.deepEqual(errors, []);
   record("No uncaught JavaScript errors");
