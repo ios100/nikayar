@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import * as D from "./domain";
 function workspace() {
   const w = D.blank();
@@ -36,38 +36,53 @@ describe("task management", () => {
     task.deletedAt = new Date().toISOString();
     expect(D.progress([task]).total).toBe(0);
   });
-  it("reschedules recurring tasks once and resets the new subtasks", () => {
+  it.each(["daily", "weekly", "monthly", "yearly"] as const)(
+    "finishes %s tasks before, on and after the due date without creating copies",
+    (repeat) => {
+      vi.useFakeTimers();
+      try {
+        for (const date of ["2026-11-24", "2026-11-25", "2026-11-26"]) {
+          vi.setSystemTime(new Date(`${date}T12:00:00Z`));
+          const w = workspace();
+          const task = D.newTask(w.projects[0].id, "Recurring", "2026-11-25");
+          task.repeat = repeat;
+          task.seriesId = task.id;
+          task.repeatAnchor = task.dueDate;
+          task.subtasks = [{ id: D.uid(), title: "A", done: false, dueDate: task.dueDate, notes: "" }];
+          w.tasks.push(task);
+          const done = D.toggleTask(w, task.id);
+          expect(done.tasks).toHaveLength(1);
+          expect(done.tasks[0]).toMatchObject({ id: task.id, done: true, repeat });
+          expect(done.tasks[0].subtasks[0].done).toBe(true);
+          expect(done.projects[0].status).toBe("finished");
+          const reopened = D.toggleTask(done, task.id);
+          expect(reopened.tasks[0].done).toBe(false);
+          expect(D.toggleTask(reopened, task.id).tasks).toHaveLength(1);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+  it("creates independently completable tasks for each supplied schedule and project", () => {
     const w = workspace();
-    const task = D.newTask(w.projects[0].id, "Daily", "2026-11-25");
-    task.repeat = "daily";
-    task.subtasks = [
-      {
-        id: D.uid(),
-        title: "A",
-        done: false,
-        dueDate: "2026-11-25",
-        notes: "",
-      },
-    ];
-    w.tasks.push(task);
-    const done = D.toggleTask(w, task.id, "2026-11-29");
-    expect(done.tasks).toHaveLength(2);
-    expect(done.tasks[1].dueDate).toBe("2026-11-30");
-    expect(done.tasks[1].done).toBe(false);
-    expect(done.tasks[1].subtasks[0].done).toBe(false);
-    const redo = D.toggleTask(
-      D.toggleTask(done, task.id, "2026-11-29"),
-      task.id,
-      "2026-11-29",
-    );
-    expect(redo.tasks).toHaveLength(2);
-  });
-  it("clamps month ends and handles leap years", () => {
-    expect(D.shiftMonth("2024-01-31", 1)).toBe("2024-02-29");
-    expect(D.shiftMonth("2024-02-29", 12)).toBe("2025-02-28");
-    expect(D.nextDate("2026-11-29", "weekly", 2, "2026-11-29")).toBe(
-      "2026-12-13",
-    );
+    const task = { ...D.newTask(w.projects[0].id, "Report", "2026-12-14"), dueTime: "09:00", endTime: "10:00" };
+    task.subtasks = [{ id: D.uid(), title: "A", done: false, dueDate: "", notes: "" }];
+    const extra = { dueDate: "2026-12-21", dueTime: "11:00", endTime: "11:30" };
+    const projects = w.projects.map((p) => p.id);
+    const saved = D.saveTask(w, task, projects, false, [extra]);
+    expect(saved.tasks).toHaveLength(4);
+    for (const project of projects) {
+      const tasks = D.activeTasks(saved, project);
+      expect(tasks[0]).toMatchObject({ dueDate: task.dueDate, dueTime: task.dueTime, endTime: task.endTime });
+      expect(tasks[1]).toMatchObject(extra);
+    }
+    expect(new Set(saved.tasks.map((t) => t.id)).size).toBe(4);
+    expect(new Set(saved.tasks.map((t) => t.subtasks[0].id)).size).toBe(4);
+    expect(D.toggleTask(saved, saved.tasks[0].id).tasks.map((t) => t.done)).toEqual([true, false, false, false]);
+    expect(() => D.saveTask(w, task, projects, false, [extra, extra])).toThrow("Duplicate schedules");
+    expect(() => D.saveTask(w, task, projects, false, [{ ...extra, dueDate: "" }])).toThrow("Each schedule needs a date");
+    expect(w.tasks).toHaveLength(0);
   });
   it("classifies global dates at exact group boundaries", () => {
     const task = D.newTask("p", "x");
@@ -142,17 +157,7 @@ describe("Persian and Gregorian calendars", () => {
   });
 });
 
-describe("recurrence and import regression cases", () => {
-  it("keeps the original monthly day across February", () => {
-    const w = workspace();
-    const task = D.newTask(w.projects[0].id, "Month end", "2026-01-31");
-    task.repeat = "monthly";
-    w.tasks.push(task);
-    const february = D.toggleTask(w, task.id, "2026-01-31");
-    expect(february.tasks[1].dueDate).toBe("2026-02-28");
-    const march = D.toggleTask(february, february.tasks[1].id, "2026-02-28");
-    expect(march.tasks[2].dueDate).toBe("2026-03-31");
-  });
+describe("import regression cases", () => {
   it("rejects malformed reminder settings and impossible dates", () => {
     const w = workspace();
     w.tasks.push(D.newTask(w.projects[0].id, "Appointment", "2026-02-30"));

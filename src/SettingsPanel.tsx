@@ -9,6 +9,7 @@ import {
   Globe,
   Bell,
   UserRound,
+  ContactRound,
   Info,
   Palette,
   History,
@@ -40,9 +41,13 @@ import {
 } from "./storage";
 import { invoke } from "@tauri-apps/api/core";
 import { useSync } from "./useSync";
+import { ProfileSettings } from "./Profile";
+import { Profile } from "./profileStore";
 type Sync = ReturnType<typeof useSync>;
 export function SettingsPanel({
   workspace,
+  profile,
+  onProfileChange,
   update,
   onClose,
   t,
@@ -53,6 +58,8 @@ export function SettingsPanel({
   sync,
 }: {
   workspace: Workspace;
+  profile: Profile;
+  onProfileChange: (profile: Profile) => void;
   update: (w: Workspace) => void;
   onClose: () => void;
   t: T;
@@ -94,6 +101,7 @@ export function SettingsPanel({
   };
   const menus = [
     ["display", t("display"), Palette],
+    ["profile", t("profile"), ContactRound],
     ["region", t("region"), Globe],
     ["notifications", t("notifications"), Bell],
     ["account", t("account"), UserRound],
@@ -124,6 +132,7 @@ export function SettingsPanel({
           </button>
         ))}
       </div>
+      {section === "profile" && <ProfileSettings profile={profile} onChange={onProfileChange} t={t} />}
       {section === "display" && (
         <>
           <h3 className="section-label">{t("display")}</h3>

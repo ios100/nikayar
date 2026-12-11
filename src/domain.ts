@@ -51,6 +51,14 @@ export type Task = {
   seriesId?: string;
   repeatAnchor?: string;
 };
+export type TaskSchedule = Pick<Task, "dueDate" | "dueTime" | "endTime">;
+const validDate = (date: string) =>
+  typeof date === "string" && (date === "" || (
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    !isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date
+  ));
+const validTime = (time: string) =>
+  typeof time === "string" && (time === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(time));
 export type Template = {
   id: string;
   name: string;
@@ -147,35 +155,6 @@ export const addDays = (day: string, amount: number) => {
   d.setUTCDate(d.getUTCDate() + amount);
   return d.toISOString().slice(0, 10);
 };
-export function shiftMonth(day: string, months: number) {
-  const d = new Date(day + "T12:00:00Z");
-  const wanted = d.getUTCDate();
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() + months);
-  const last = new Date(
-    Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0),
-  ).getUTCDate();
-  d.setUTCDate(Math.min(wanted, last));
-  return d.toISOString().slice(0, 10);
-}
-export function nextDate(
-  day: string,
-  repeat: Repeat,
-  every: number,
-  today: string,
-): string {
-  const anchor = day || today;
-  for (let i = 1; i < 40000; i++) {
-    const next =
-      repeat === "daily"
-        ? addDays(anchor, every * i)
-        : repeat === "weekly"
-          ? addDays(anchor, every * 7 * i)
-          : shiftMonth(anchor, every * i * (repeat === "yearly" ? 12 : 1));
-    if (next > today) return next;
-  }
-  throw new Error("Invalid recurrence");
-}
 export function newProject(name: string, order = 0): Project {
   return {
     id: uid(),
@@ -242,43 +221,13 @@ export function finishProjectIfComplete(w: Workspace, projectId: string): void {
   const { total, done } = progress(w.tasks.filter((t) => t.projectId === projectId));
   if (total > 0 && done === total) project.status = "finished";
 }
-export function toggleTask(
-  w: Workspace,
-  id: string,
-  today = dateKey(new Date(), w.settings.timeZone),
-): Workspace {
+export function toggleTask(w: Workspace, id: string): Workspace {
   const copy = structuredClone(w);
   const task = copy.tasks.find((t) => t.id === id);
   if (!task) return w;
   task.done = !task.done;
   task.completedAt = task.done ? new Date().toISOString() : undefined;
   task.subtasks.forEach((s) => (s.done = task.done));
-  if (task.done && task.repeat !== "none") {
-    const series = task.seriesId || task.id;
-    task.seriesId = series;
-    const next = nextDate(
-      task.repeatAnchor || task.dueDate,
-      task.repeat,
-      task.repeatEvery,
-      today,
-    );
-    if (
-      !copy.tasks.some((t) => t.seriesId === series && !t.done && !t.deletedAt)
-    ) {
-      const following = structuredClone(task);
-      following.id = uid();
-      following.repeatAnchor = task.repeatAnchor || task.dueDate;
-      following.dueDate = next;
-      following.done = false;
-      following.completedAt = undefined;
-      following.subtasks.forEach((s) => {
-        s.id = uid();
-        s.done = false;
-        if (s.dueDate) s.dueDate = next;
-      });
-      copy.tasks.push(following);
-    }
-  }
   if (task.done) finishProjectIfComplete(copy, task.projectId);
   return copy;
 }
@@ -287,6 +236,7 @@ export function saveTask(
   task: Task,
   projects: string[],
   editing = false,
+  extraSchedules: TaskSchedule[] = [],
 ): Workspace {
   if (!task.title.trim() || !projects.length)
     throw new Error("Title and project are required");
@@ -313,15 +263,38 @@ export function saveTask(
     }
     if (completedSubtask) finishProjectIfComplete(copy, projects[0]);
   } else {
+    const schedules: TaskSchedule[] = [
+      { dueDate: task.dueDate, dueTime: task.dueTime, endTime: task.endTime },
+      ...extraSchedules,
+    ];
+    if (extraSchedules.length) {
+      if (schedules.some(({ dueDate }) => !dueDate))
+        throw new Error("Each schedule needs a date");
+      if (schedules.some(({ dueDate, dueTime, endTime }) =>
+        !validDate(dueDate) || !validTime(dueTime) || !validTime(endTime),
+      )) throw new Error("Invalid schedule");
+      const unique = new Set(schedules.map(({ dueDate, dueTime, endTime }) =>
+        `${dueDate}|${dueTime}|${endTime}`,
+      ));
+      if (unique.size !== schedules.length)
+        throw new Error("Duplicate schedules");
+      if (copy.tasks.length + schedules.length * projects.length > 100000)
+        throw new Error("Workspace limit exceeded");
+    }
     for (const id of projects) {
       if (!copy.projects.some((p) => p.id === id && !p.deletedAt))
         throw new Error("Project not found");
-      const duplicate = structuredClone(task);
-      duplicate.id = uid();
-      duplicate.title = task.title.trim();
-      duplicate.projectId = id;
-      duplicate.subtasks.forEach((s) => (s.id = uid()));
-      copy.tasks.push(duplicate);
+      for (const { dueDate, dueTime, endTime } of schedules) {
+        const duplicate = structuredClone(task);
+        duplicate.id = uid();
+        duplicate.title = task.title.trim();
+        duplicate.projectId = id;
+        duplicate.dueDate = dueDate;
+        duplicate.dueTime = dueTime;
+        duplicate.endTime = endTime;
+        duplicate.subtasks.forEach((s) => (s.id = uid()));
+        copy.tasks.push(duplicate);
+      }
     }
   }
   return copy;
@@ -422,14 +395,6 @@ export function parseWorkspace(input: unknown): Workspace {
   const w = input as Workspace;
   const text = (s: unknown, max = 50000) =>
     typeof s === "string" && s.length <= max;
-  const day = (s: string) =>
-    text(s, 10) &&
-    (s === "" ||
-      (/^\d{4}-\d{2}-\d{2}$/.test(s) &&
-        !isNaN(Date.parse(s)) &&
-        new Date(s).toISOString().slice(0, 10) === s));
-  const time = (s: string) =>
-    text(s, 5) && (s === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(s));
   if (
     !w ||
     w.schema !== 1 ||
@@ -484,9 +449,9 @@ export function parseWorkspace(input: unknown): Workspace {
       !["feature", "bug", "idea", "maintenance"].includes(t.type) ||
       !["high", "medium", "low"].includes(t.priority) ||
       !["task", "event", "appointment", "occasion"].includes(t.kind) ||
-      !day(t.dueDate) ||
-      !time(t.dueTime) ||
-      !time(t.endTime) ||
+      !validDate(t.dueDate) ||
+      !validTime(t.dueTime) ||
+      !validTime(t.endTime) ||
       typeof t.done !== "boolean" ||
       !Number.isFinite(t.order) ||
       !Array.isArray(t.tags) ||
@@ -507,7 +472,7 @@ export function parseWorkspace(input: unknown): Workspace {
       if (
         !text(sub.title, 500) ||
         !text(sub.notes) ||
-        !day(sub.dueDate) ||
+        !validDate(sub.dueDate) ||
         typeof sub.done !== "boolean"
       )
         throw new Error("Invalid subtask");

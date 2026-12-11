@@ -52,6 +52,8 @@ import {
 } from "./components";
 import { ProjectEditor, TaskEditor } from "./editors";
 import { SettingsPanel } from "./SettingsPanel";
+import { ProfileAvatar } from "./Profile";
+import { Profile } from "./profileStore";
 import * as storage from "./storage";
 import { useSync } from "./useSync";
 type Dialog =
@@ -64,7 +66,10 @@ type Dialog =
   | { type: "templateName"; project: D.Project };
 type View = "projects" | "tasks" | "calendar" | "statistics";
 const typeIcon = { bug: "🐞", feature: "✨", idea: "💡", maintenance: "🔧" };
-export default function App() {
+export default function App({ profile, onProfileChange }: {
+  profile: Profile;
+  onProfileChange: (profile: Profile) => void;
+}) {
   const [w, setW] = useState<D.Workspace | null>(null);
   const [loadError, setLoadError] = useState("");
   const [view, setView] = useState<View>("projects");
@@ -103,6 +108,7 @@ export default function App() {
   const [projectDropTarget, setProjectDropTarget] = useState<string | null>(null);
   const saveCounter = useRef(0);
   const t = translator(w?.settings.language || "fa");
+  const [welcomeBefore, welcomeAfter] = t("welcomeProfile").split("{name}");
   const fa = w?.settings.language !== "en";
   const toast = useCallback((message: string) => setNotice(message), []);
   const replace = useCallback((next: D.Workspace) => {
@@ -160,6 +166,7 @@ export default function App() {
     if (!w) return;
     document.documentElement.lang = w.settings.language;
     document.documentElement.dir = fa ? "rtl" : "ltr";
+    localStorage.setItem("nikayar-language", w.settings.language);
     document.documentElement.style.setProperty(
       "--app-font",
       `'${fa ? w.settings.fontFa : w.settings.fontEn} Variable'`,
@@ -476,7 +483,7 @@ export default function App() {
                 {num(task.subtasks.length)}
               </span>
             )}
-            {task.repeat !== "none" && (
+            {!task.done && task.repeat !== "none" && (
               <span className="repeat-badge" title={t(task.repeat)}>
                 <RotateCcw size={14} />
               </span>
@@ -817,6 +824,16 @@ export default function App() {
             </div>
           </div>
           <div className="header-actions">
+            {(profile.name || profile.photo) && (
+              <div className="header-profile">
+                {profile.name && (
+                  <span className="profile-welcome" title={`${welcomeBefore}${profile.name}${welcomeAfter}`}>
+                    {welcomeBefore}<bdi>{profile.name}</bdi>{welcomeAfter}
+                  </span>
+                )}
+                <ProfileAvatar photo={profile.photo} />
+              </div>
+            )}
             <IconButton
               label={t("searchTitle")}
               className="round search-button"
@@ -1480,6 +1497,8 @@ export default function App() {
       {dialog?.type === "settings" && (
         <SettingsPanel
           workspace={w}
+          profile={profile}
+          onProfileChange={onProfileChange}
           update={replace}
           onClose={() => setDialog(null)}
           t={t}
