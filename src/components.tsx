@@ -165,6 +165,7 @@ export function Segments({
           type="button"
           key={o.value}
           className={value === o.value ? "selected" : ""}
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
         >
           {o.label}
@@ -547,30 +548,39 @@ export function DatePicker({
   onChange,
   settings,
   t,
+  label = t("dateSelect"),
+  referenceDate,
+  fullDate = false,
 }: {
   value: string;
   onChange: (s: string) => void;
   settings: Settings;
   t: T;
+  label?: string;
+  referenceDate?: string;
+  fullDate?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(
-    value || dateKey(new Date(), settings.timeZone),
+    value || referenceDate || dateKey(new Date(), settings.timeZone),
   );
   return (
     <>
       <button
         type="button"
         className="date-input"
-        onClick={() => setOpen(true)}
-        aria-label={t("dateSelect")}
+        onClick={() => {
+          if (referenceDate) setCursor(value || referenceDate);
+          setOpen(true);
+        }}
+        aria-label={label}
       >
-        <span>{value ? formatDay(value, settings) : t("dateSelect")}</span>
+        <span>{value ? formatDay(value, settings, fullDate) : t("dateSelect")}</span>
         <CalendarDays size={19} />
       </button>
       {open && (
         <Modal
-          title={t("dateSelect")}
+          title={label}
           onClose={() => setOpen(false)}
           footer={
             <>
@@ -612,7 +622,10 @@ export function DatePicker({
               type="date"
               dir="ltr"
               value={value}
-              onChange={(e) => onChange(e.target.value)}
+              onChange={(e) => {
+                const day = e.currentTarget.value;
+                if (!day || day.length === 10) onChange(day);
+              }}
             />
           </label>
         </Modal>

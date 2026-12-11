@@ -1687,6 +1687,84 @@ button:hover {
 .task-schedule-actions small {
   color: var(--muted);
 }
+.task-schedule-mode {
+  margin-bottom: 12px;
+}
+.task-schedule-mode .segments button {
+  padding: 8px 14px;
+}
+.weekly-schedule {
+  display: grid;
+  gap: 14px;
+}
+.weekly-weekdays {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.weekly-weekday-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.weekly-weekday-options label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface2);
+  font-size: 13px;
+  cursor: pointer;
+}
+.weekly-weekday-options label:has(input:checked) {
+  border-color: var(--primary);
+}
+.weekly-weekday-options input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+.weekly-year-end {
+  margin-top: 4px;
+}
+.weekly-preview {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface2);
+}
+.weekly-preview-heading, .weekly-preview-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.weekly-preview-heading h3 {
+  font-size: 14px;
+}
+.weekly-preview-heading span, .weekly-preview-pages span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.weekly-preview-dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 4px 12px;
+  max-height: 150px;
+  margin: 8px 0 0;
+  padding: 2px;
+  overflow: auto;
+  list-style: none;
+  font-size: 13px;
+}
+.weekly-preview-pages {
+  margin-top: 6px;
+}
 .calendar-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 310px;

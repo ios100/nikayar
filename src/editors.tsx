@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Plus, Trash2, Bell, StickyNote } from "lucide-react";
 import {
   Task,
   TaskSchedule,
+  WeeklySchedule,
   Project,
   Workspace,
   Reminder,
@@ -11,6 +12,8 @@ import {
   uid,
   defaultReminder,
   saveTask,
+  weeklyDates,
+  MAX_WORKSPACE_TASKS,
   Template,
   useTemplate,
 } from "./domain";
@@ -22,7 +25,40 @@ import {
   IconButton,
   ReminderFields,
   CheckBox,
+  Segments,
 } from "./components";
+import { WeeklyScheduleFields } from "./WeeklySchedule";
+
+function TaskTimeFields({
+  schedule,
+  onChange,
+  t,
+  startLabel = t("dueTime"),
+}: {
+  schedule: TaskSchedule;
+  onChange: (patch: Partial<TaskSchedule>) => void;
+  t: T;
+  startLabel?: string;
+}) {
+  return (
+    <>
+      <Field label={startLabel}>
+        <input
+          type="time"
+          value={schedule.dueTime}
+          onChange={(e) => onChange({ dueTime: e.target.value })}
+        />
+      </Field>
+      <Field label={t("endTime")}>
+        <input
+          type="time"
+          value={schedule.endTime}
+          onChange={(e) => onChange({ endTime: e.target.value })}
+        />
+      </Field>
+    </>
+  );
+}
 
 function TaskScheduleFields({
   schedule,
@@ -45,20 +81,7 @@ function TaskScheduleFields({
           t={t}
         />
       </Field>
-      <Field label={t("dueTime")}>
-        <input
-          type="time"
-          value={schedule.dueTime}
-          onChange={(e) => onChange({ dueTime: e.target.value })}
-        />
-      </Field>
-      <Field label={t("endTime")}>
-        <input
-          type="time"
-          value={schedule.endTime}
-          onChange={(e) => onChange({ endTime: e.target.value })}
-        />
-      </Field>
+      <TaskTimeFields schedule={schedule} onChange={onChange} t={t} />
     </div>
   );
 }
@@ -96,26 +119,51 @@ export function TaskEditor({
   const [error, setError] = useState("");
   const [showProjects, setShowProjects] = useState(false);
   const [extraSchedules, setExtraSchedules] = useState<(TaskSchedule & { id: string })[]>([]);
+  const [weeklyMode, setWeeklyMode] = useState(false);
+  const [weekly, setWeekly] = useState<WeeklySchedule>({
+    startDate: date || "",
+    endDate: "",
+    weekdays: [],
+  });
+  const capacity = Math.floor(
+    (MAX_WORKSPACE_TASKS - workspace.tasks.length) / Math.max(selected.length, 1),
+  );
+  const dates = useMemo(
+    () => weeklyMode ? weeklyDates(weekly, capacity) : [],
+    [weeklyMode, weekly, capacity],
+  );
   const update = (patch: Partial<Task>) =>
     setTask((prev) => ({ ...prev, ...patch }));
   const submit = () => {
     try {
+      const [firstDate, ...followingDates] = dates ?? [];
+      if (weeklyMode && !firstDate) return;
       if (
+        !weeklyMode &&
         extraSchedules.length &&
         (!task.dueDate || extraSchedules.some((row) => !row.dueDate))
       ) {
         setError(t("eachScheduleDate"));
         return;
       }
-      if (task.repeat !== "none" && !task.dueDate) {
+      if (!weeklyMode && task.repeat !== "none" && !task.dueDate) {
         setError(t("dueDate") + " · " + t("required"));
         return;
       }
+      // Weekly dates are already materialized in the preview. Save them as independent tasks.
+      const schedules = weeklyMode
+        ? followingDates.map((dueDate) => ({
+            dueDate,
+            dueTime: task.dueTime,
+            endTime: task.endTime,
+          }))
+        : extraSchedules;
       onSave(
         saveTask(
           workspace,
           {
             ...task,
+            ...(firstDate && { dueDate: firstDate, repeat: "none", repeatEvery: 1 }),
             tags: tagsText
               .split(/[,،]/)
               .map((x) => x.trim())
@@ -124,14 +172,15 @@ export function TaskEditor({
           },
           selected,
           !!initial,
-          extraSchedules,
+          schedules,
         ),
       );
       onClose();
     } catch (e) {
-      setError(t(e instanceof Error && e.message === "Duplicate schedules"
-        ? "duplicateSchedules"
-        : "invalid"));
+      const reason = e instanceof Error ? e.message : "";
+      const message = reason === "Workspace limit exceeded" ? "weeklyLimit"
+        : reason === "Duplicate schedules" ? "duplicateSchedules" : "invalid";
+      setError(t(message));
     }
   };
   return (
@@ -144,7 +193,11 @@ export function TaskEditor({
           <button className="button secondary" onClick={onClose}>
             {t("cancel")}
           </button>
-          <button className="button primary" onClick={submit}>
+          <button
+            className="button primary"
+            onClick={submit}
+            disabled={weeklyMode && !dates?.length}
+          >
             {t("save")}
           </button>
         </>
@@ -257,84 +310,139 @@ export function TaskEditor({
             </div>
           </Field>
         </div>
-        <div className="task-schedules">
-          <TaskScheduleFields
-            schedule={task}
-            onChange={update}
-            settings={workspace.settings}
-            t={t}
-          />
-          {extraSchedules.map((row) => (
-            <div className="task-schedule-extra" key={row.id}>
-              <TaskScheduleFields
-                schedule={row}
-                onChange={(patch) => setExtraSchedules((rows) => rows.map((item) =>
-                  item.id === row.id ? { ...item, ...patch } : item,
-                ))}
-                settings={workspace.settings}
+        {!initial && (
+          <div className="task-schedule-mode">
+            <Segments
+              label={t("scheduleMode")}
+              value={weeklyMode ? "weekly" : "manual"}
+              onChange={(mode) => {
+                setWeeklyMode(mode === "weekly");
+                setError("");
+              }}
+              options={[
+                { value: "manual", label: t("manualSchedule") },
+                { value: "weekly", label: t("weeklySchedule") },
+              ]}
+            />
+          </div>
+        )}
+        {weeklyMode ? (
+          <div className="task-schedules">
+            <WeeklyScheduleFields
+              schedule={weekly}
+              onChange={(patch) =>
+                setWeekly((current) => ({ ...current, ...patch }))
+              }
+              dates={dates}
+              settings={workspace.settings}
+              t={t}
+            >
+              <TaskTimeFields
+                schedule={task}
+                onChange={update}
+                startLabel={t("weeklyTime")}
                 t={t}
               />
-              <IconButton
-                label={t("removeSchedule")}
-                onClick={() => setExtraSchedules((rows) =>
-                  rows.filter((item) => item.id !== row.id),
+            </WeeklyScheduleFields>
+          </div>
+        ) : (
+          <div className="task-schedules">
+            <TaskScheduleFields
+              schedule={task}
+              onChange={update}
+              settings={workspace.settings}
+              t={t}
+            />
+            {extraSchedules.map((row) => (
+              <div className="task-schedule-extra" key={row.id}>
+                <TaskScheduleFields
+                  schedule={row}
+                  onChange={(patch) =>
+                    setExtraSchedules((rows) =>
+                      rows.map((item) =>
+                        item.id === row.id ? { ...item, ...patch } : item,
+                      ),
+                    )
+                  }
+                  settings={workspace.settings}
+                  t={t}
+                />
+                <IconButton
+                  label={t("removeSchedule")}
+                  onClick={() =>
+                    setExtraSchedules((rows) =>
+                      rows.filter((item) => item.id !== row.id),
+                    )
+                  }
+                >
+                  <Trash2 size={18} />
+                </IconButton>
+              </div>
+            ))}
+            {!initial && (
+              <div className="task-schedule-actions">
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() =>
+                    setExtraSchedules((rows) => [
+                      ...rows,
+                      {
+                        id: uid(),
+                        dueDate: "",
+                        dueTime: "",
+                        endTime: "",
+                      },
+                    ])
+                  }
+                >
+                  <Plus size={16} /> {t("addSchedule")}
+                </button>
+                {extraSchedules.length > 0 && (
+                  <small>{t("independentSchedule")}</small>
                 )}
-              >
-                <Trash2 size={18} />
-              </IconButton>
-            </div>
-          ))}
-          {!initial && (
-            <div className="task-schedule-actions">
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() => setExtraSchedules((rows) => [...rows, {
-                  id: uid(), dueDate: "", dueTime: "", endTime: "",
-                }])}
-              >
-                <Plus size={16} /> {t("addSchedule")}
-              </button>
-              {extraSchedules.length > 0 && <small>{t("independentSchedule")}</small>}
-            </div>
-          )}
-        </div>
-        <div className="form-grid">
-          <Field label={t("repeat")}>
-            <select
-              value={task.repeat}
-              onChange={(e) =>
-                update({ repeat: e.target.value as Task["repeat"] })
-              }
-            >
-              {(["none", "daily", "weekly", "monthly", "yearly"] as const).map(
-                (k) => (
-                  <option key={k} value={k}>
-                    {t(k)}
-                  </option>
-                ),
-              )}
-            </select>
-          </Field>
-          {task.repeat !== "none" && (
-            <Field label={t("every")}>
-              <input
-                type="number"
-                min={1}
-                max={365}
-                value={task.repeatEvery}
+              </div>
+            )}
+          </div>
+        )}
+        {!weeklyMode && (
+          <div className="form-grid">
+            <Field label={t("repeat")}>
+              <select
+                value={task.repeat}
                 onChange={(e) =>
-                  update({
-                    repeatEvery: Math.min(
-                      365,
-                      Math.max(1, Number(e.target.value) || 1),
-                    ),
-                  })
+                  update({ repeat: e.target.value as Task["repeat"] })
                 }
-              />
+              >
+                {(["none", "daily", "weekly", "monthly", "yearly"] as const).map(
+                  (k) => (
+                    <option key={k} value={k}>
+                      {t(k)}
+                    </option>
+                  ),
+                )}
+              </select>
             </Field>
-          )}
-        </div>
+            {task.repeat !== "none" && (
+              <Field label={t("every")}>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={task.repeatEvery}
+                  onChange={(e) =>
+                    update({
+                      repeatEvery: Math.min(
+                        365,
+                        Math.max(1, Number(e.target.value) || 1),
+                      ),
+                    })
+                  }
+                />
+              </Field>
+            )}
+          </div>
+        )}
         <Field label={t("remindMe")}>
           <select
             value={task.reminder ? "custom" : "default"}

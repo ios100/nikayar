@@ -52,6 +52,14 @@ export type Task = {
   repeatAnchor?: string;
 };
 export type TaskSchedule = Pick<Task, "dueDate" | "dueTime" | "endTime">;
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type WeeklySchedule = {
+  startDate: string;
+  endDate: string;
+  weekdays: Weekday[];
+};
+export const MAX_WORKSPACE_TASKS = 100_000;
+const MAX_WORKSPACE_BYTES = 32 * 1024 * 1024;
 const validDate = (date: string) =>
   typeof date === "string" && (date === "" || (
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
@@ -155,6 +163,33 @@ export const addDays = (day: string, amount: number) => {
   d.setUTCDate(d.getUTCDate() + amount);
   return d.toISOString().slice(0, 10);
 };
+// Return the complete set of dates, or null when the batch would exceed capacity.
+export function weeklyDates(
+  { startDate, endDate, weekdays }: WeeklySchedule,
+  limit = MAX_WORKSPACE_TASKS,
+): string[] | null {
+  if (
+    !startDate || !endDate || !weekdays.length || startDate > endDate ||
+    !validDate(startDate) || !validDate(endDate)
+  ) return [];
+
+  const dayMs = 86_400_000;
+  const first = new Date(`${startDate}T00:00:00Z`);
+  const last = Date.parse(`${endDate}T00:00:00Z`);
+  const offsets = [...new Set(weekdays)]
+    .map((weekday) => (weekday - first.getUTCDay() + 7) % 7)
+    .sort((a, b) => a - b);
+  const dates: string[] = [];
+  for (let week = first.getTime(); week <= last; week += 7 * dayMs) {
+    for (const offset of offsets) {
+      const time = week + offset * dayMs;
+      if (time > last) break;
+      if (dates.length >= limit) return null;
+      dates.push(new Date(time).toISOString().slice(0, 10));
+    }
+  }
+  return dates;
+}
 export function newProject(name: string, order = 0): Project {
   return {
     id: uid(),
@@ -278,9 +313,13 @@ export function saveTask(
       ));
       if (unique.size !== schedules.length)
         throw new Error("Duplicate schedules");
-      if (copy.tasks.length + schedules.length * projects.length > 100000)
+      if (copy.tasks.length + schedules.length * projects.length > MAX_WORKSPACE_TASKS)
         throw new Error("Workspace limit exceeded");
     }
+    const encoder = extraSchedules.length ? new TextEncoder() : null;
+    let remainingBytes = encoder
+      ? MAX_WORKSPACE_BYTES - encoder.encode(JSON.stringify(copy)).length
+      : 0;
     for (const id of projects) {
       if (!copy.projects.some((p) => p.id === id && !p.deletedAt))
         throw new Error("Project not found");
@@ -293,6 +332,10 @@ export function saveTask(
         duplicate.dueTime = dueTime;
         duplicate.endTime = endTime;
         duplicate.subtasks.forEach((s) => (s.id = uid()));
+        if (encoder) {
+          remainingBytes -= encoder.encode(JSON.stringify(duplicate)).length + Number(copy.tasks.length > 0);
+          if (remainingBytes < 0) throw new Error("Workspace limit exceeded");
+        }
         copy.tasks.push(duplicate);
       }
     }
@@ -406,7 +449,7 @@ export function parseWorkspace(input: unknown): Workspace {
     throw new Error("Invalid Nikayar backup");
   if (
     w.projects.length > 10000 ||
-    w.tasks.length > 100000 ||
+    w.tasks.length > MAX_WORKSPACE_TASKS ||
     w.templates.length > 1000
   )
     throw new Error("Workspace limit exceeded");
@@ -535,6 +578,15 @@ export function nextMonth(day: string, calendar: string, delta: number) {
   return delta > 0
     ? monthStart(addDays(first, 32), calendar)
     : monthStart(addDays(first, -1), calendar);
+}
+export function persianYearEnd(day: string): string {
+  const calendar = "persian";
+  const { month } = calendarParts(day, calendar);
+  let cursor = day;
+  for (let remaining = 13 - month; remaining > 0; remaining--) {
+    cursor = nextMonth(cursor, calendar, 1);
+  }
+  return addDays(cursor, -1);
 }
 export function calendarCells(
   day: string,

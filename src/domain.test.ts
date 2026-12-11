@@ -155,6 +155,60 @@ describe("Persian and Gregorian calendars", () => {
     expect(D.dateKey(time, "Asia/Tehran")).toBe("2026-11-30");
     expect(D.dateKey(time, "America/New_York")).toBe("2026-11-29");
   });
+  it("finds the last day of Esfand in both common and leap Jalali years", () => {
+    expect(D.persianYearEnd("2024-03-20")).toBe("2025-03-20");
+    expect(D.calendarParts(D.persianYearEnd("2025-03-19"), "persian")).toEqual({
+      year: 1403, month: 12, day: 30,
+    });
+    expect(D.persianYearEnd("2025-03-21")).toBe("2026-03-20");
+    expect(D.persianYearEnd("2026-03-20")).toBe("2026-03-20");
+  });
+});
+
+describe("weekly task schedules", () => {
+  const acrossNowruz: D.WeeklySchedule = {
+    startDate: "2026-03-16", endDate: "2026-03-25", weekdays: [3, 1, 3],
+  };
+
+  it("sorts dates across Nowruz, includes both bounds, and deduplicates selected weekdays", () => {
+    expect(D.weeklyDates(acrossNowruz)).toEqual([
+      "2026-03-16", "2026-03-18", "2026-03-23", "2026-03-25",
+    ]);
+    expect(D.weeklyDates({ ...acrossNowruz, endDate: "2026-03-16" })).toEqual(["2026-03-16"]);
+    expect(D.weeklyDates({
+      startDate: "2026-03-07", endDate: "2026-03-16", weekdays: [1],
+    })).toEqual(["2026-03-09", "2026-03-16"]);
+  });
+
+  it("accepts a whole Jalali year, including its leap day, and respects remaining task capacity", () => {
+    const year: D.WeeklySchedule = {
+      startDate: "2024-03-20", endDate: "2025-03-20", weekdays: [0, 1, 2, 3, 4, 5, 6],
+    };
+    const dates = D.weeklyDates(year, 366);
+    expect(dates).toHaveLength(366);
+    expect(dates?.[0]).toBe(year.startDate);
+    expect(dates?.at(-1)).toBe(year.endDate);
+    expect(D.weeklyDates(year, 365)).toBeNull();
+    expect(D.weeklyDates(acrossNowruz, 0)).toBeNull();
+  });
+
+  it("returns no dates for a reversed, invalid or unmatched range", () => {
+    expect(D.weeklyDates({ ...acrossNowruz, startDate: "" })).toEqual([]);
+    expect(D.weeklyDates({ ...acrossNowruz, endDate: "2026-03-15" })).toEqual([]);
+    expect(D.weeklyDates({ ...acrossNowruz, startDate: "2026-02-30" })).toEqual([]);
+    expect(D.weeklyDates({ ...acrossNowruz, weekdays: [] })).toEqual([]);
+    expect(D.weeklyDates({ ...acrossNowruz, startDate: "2026-03-17", endDate: "2026-03-17" })).toEqual([]);
+  });
+
+  it("rejects a scheduled batch that would exceed the native workspace size before changing tasks", () => {
+    const w = workspace();
+    const task = { ...D.newTask(w.projects[0].id, "Large entry", "2026-03-21"), notes: "ژ".repeat(50_000) };
+    const extra = Array.from({ length: 335 }, (_, i) => ({
+      dueDate: D.addDays(task.dueDate, i + 1), dueTime: "09:00", endTime: "",
+    }));
+    expect(() => D.saveTask(w, task, [task.projectId], false, extra)).toThrow("Workspace limit exceeded");
+    expect(w.tasks).toHaveLength(0);
+  });
 });
 
 describe("import regression cases", () => {
