@@ -34,6 +34,9 @@ const waitSave = async () => {
   await page.waitForSelector(".save-status.saved");
   assert.equal(await page.locator(".save-error").count(), 0);
 };
+const readTasks = () => page.evaluate(async (native) => (native
+  ? (await window.__TAURI_INTERNALS__.invoke("load_workspace")).document
+  : JSON.parse(localStorage.getItem("nikayar-preview"))).tasks, native);
 async function seed(document) {
   await page.waitForSelector(".app-shell");
   await waitSave();
@@ -732,14 +735,122 @@ try {
   await waitSave();
   await page.reload();
   await page.locator(".app-shell").waitFor();
-  const savedTasks = await page.evaluate(async (native) => (native
-    ? (await window.__TAURI_INTERNALS__.invoke("load_workspace")).document
-    : JSON.parse(localStorage.getItem("nikayar-preview"))).tasks, native);
+  const savedTasks = await readTasks();
   assert.deepEqual(savedTasks.map(({ dueDate, dueTime, endTime, done }) => [dueDate, dueTime, endTime, done]), [
     [today, "09:00", "10:00", true],
     [following, "11:00", "12:00", false],
   ]);
   record("Manual due dates validate and persist independently with start and end times");
+
+  for (const language of ["fa", "en"]) {
+    const fa = language === "fa";
+    const plan = blank();
+    plan.settings.language = language;
+    plan.settings.theme = fa ? "light" : "dark";
+    plan.settings.calendar = "gregory";
+    plan.projects = [newProject("Editorial"), newProject("Social", 1)];
+    await seed(plan);
+    const names = {
+      edit: fa ? "کار جدید" : "New task",
+      open: fa ? "باز کردن" : "Open",
+      weekly: fa ? "برنامهٔ هفتگی" : "Weekly schedule",
+      manual: fa ? "انتخاب تاریخ‌ها" : "Choose dates",
+      start: fa ? "تاریخ شروع (شمسی)" : "Start date (Jalali)",
+      end: fa ? "تاریخ پایان (شمسی)" : "End date (Jalali)",
+      yearEnd: fa ? "تا پایان سال شمسی" : "Until the end of the Jalali year",
+      done: fa ? "انجام‌شده" : "Done",
+      title: fa ? "چه کاری باید انجام شود؟" : "What needs doing",
+      monday: fa ? "دوشنبه" : "Monday",
+      wednesday: fa ? "چهارشنبه" : "Wednesday",
+      save: fa ? "ذخیره" : "Save",
+      nextMonth: fa ? "ماه بعد" : "Next month",
+      startTime: fa ? "ساعت شروع" : "Start time",
+      endTime: fa ? "ساعت پایان" : "End time",
+      remind: fa ? "یادآوری" : "Remind me",
+      mark: fa ? "انجام شد" : "Mark done",
+    };
+    const title = fa ? "زمان‌بندی انتشار" : "Publish weekly";
+    await cardNamed("Editorial").getByRole("button", { name: names.open, exact: true }).click();
+    await page.getByRole("button", { name: names.edit, exact: true }).last().click();
+    const editor = page.getByRole("dialog", { name: names.edit, exact: true });
+    await editor.getByRole("textbox", { name: names.title, exact: true }).fill(title);
+    await editor.locator(".project-select").click();
+    await editor.locator(".project-options label").filter({ hasText: "Social" }).getByRole("checkbox").check();
+    await editor.locator(".project-select").click();
+    const mode = editor.getByRole("button", { name: names.weekly, exact: true });
+    const save = editor.getByRole("button", { name: names.save, exact: true });
+    await mode.click();
+    assert.equal(await mode.getAttribute("aria-pressed"), "true");
+    assert.equal(await save.isEnabled(), false);
+
+    async function chooseDate(label, date) {
+      await editor.getByRole("button", { name: label, exact: true }).click();
+      const popup = page.getByRole("dialog", { name: label, exact: true });
+      await popup.locator('input[type="date"]').fill(date);
+      await popup.getByRole("button", { name: names.done, exact: true }).click();
+    }
+    const previewDates = () => editor.locator(".weekly-preview time").evaluateAll(
+      (dates) => dates.map((item) => item.dateTime),
+    );
+    await chooseDate(names.start, "2026-03-16");
+    await editor.getByRole("checkbox", { name: names.wednesday, exact: true }).check();
+    await chooseDate(names.end, "2026-03-15");
+    await editor.getByText(fa ? "تاریخ پایان باید در همان روز شروع یا بعد از آن باشد." : "The end date must be on or after the start date.").waitFor();
+    assert.equal(await save.isEnabled(), false);
+    await chooseDate(names.end, "2026-03-17");
+    await editor.getByText(fa ? "هیچ‌یک از روزهای انتخاب‌شده در این بازه قرار ندارد." : "No selected weekday falls within this range.").waitFor();
+    assert.equal(await save.isEnabled(), false);
+
+    await editor.getByRole("button", { name: names.yearEnd, exact: true }).click();
+    assert.deepEqual(await previewDates(), ["2026-03-18"]);
+    await editor.getByRole("button", { name: names.end, exact: true }).click();
+    const calendar = page.getByRole("dialog", { name: names.end, exact: true });
+    await calendar.getByRole("heading", { name: fa ? /(?=.*اسفند)(?=.*۱۴۰۴)/ : /Esfand.*1404/ }).waitFor();
+    await calendar.getByRole("button", { name: names.nextMonth, exact: true }).click();
+    await calendar.getByRole("heading", { name: fa ? /(?=.*فروردین)(?=.*۱۴۰۵)/ : /Farvardin.*1405/ }).waitFor();
+    await calendar.locator('[data-date="2026-03-25"]').click();
+    await editor.getByRole("checkbox", { name: names.monday, exact: true }).check();
+    const expected = ["2026-03-16", "2026-03-18", "2026-03-23", "2026-03-25"];
+    assert.deepEqual(await previewDates(), expected);
+    assert.equal((await readTasks()).length, 0);
+
+    if (!fa) {
+      await chooseDate(names.end, "2028-03-20");
+      assert.equal((await previewDates()).length, 120);
+      await editor.getByRole("button", { name: "Later dates", exact: true }).click();
+      assert.ok((await previewDates())[0] > "2027-01-01");
+      await editor.getByRole("button", { name: "Earlier dates", exact: true }).click();
+      assert.equal((await previewDates())[0], expected[0]);
+      await chooseDate(names.end, expected.at(-1));
+    }
+    await editor.getByRole("button", { name: names.manual, exact: true }).click();
+    await mode.click();
+    assert.deepEqual(await previewDates(), expected);
+    await editor.getByLabel(names.startTime, { exact: true }).fill("11:30");
+    await editor.getByLabel(names.endTime, { exact: true }).fill("12:45");
+    await editor.getByText(names.remind, { exact: true }).locator("..").locator("select").selectOption("custom");
+    await editor.locator(".weekly-preview").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${output}/weekly-schedule-${language}.png` });
+    await save.click();
+    await editor.waitFor({ state: "hidden" });
+    await waitSave();
+    const planned = await readTasks();
+    assert.equal(new Set(planned.map((task) => task.id)).size, 8);
+    for (const project of plan.projects) {
+      const dates = planned.filter((task) => task.projectId === project.id);
+      assert.deepEqual(dates.map((task) => task.dueDate), expected);
+      assert.ok(dates.every((task) => !task.done && task.repeat === "none" && task.dueTime === "11:30" && task.endTime === "12:45" && task.reminder?.enabled));
+    }
+    await page.getByRole("checkbox", { name: `${names.mark} ${title}`, exact: true }).first().click();
+    await waitSave();
+    await page.reload();
+    await page.locator(".app-shell").waitFor();
+    const reloaded = await readTasks();
+    assert.deepEqual(reloaded.map((task) => task.id), planned.map((task) => task.id));
+    assert.equal(reloaded.filter((task) => task.done).length, 1);
+    record(`Weekly Jalali ${language} schedule previews Nowruz dates and saves independent timed occurrences across projects`);
+  }
+  await seed(scheduled);
 
   const profileSettings = async () => {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
